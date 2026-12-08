@@ -1,7 +1,7 @@
 // Canvas renderer: tower, mover, debris, particles, popups, camera, background.
 
 import { WORLD, hueFor } from './core';
-import type { GameCore, PlaceEvent } from './core';
+import type { GameCore, PlaceEvent, Blueprint } from './core';
 
 interface Particle {
   x: number;
@@ -106,6 +106,8 @@ export class Renderer {
   private skyProg = 0;
   private visitor: { type: number; x: number; y: number; vx: number; alpha: number } | null = null;
   private nextVisitor = LANDMARK_STEP;
+  private towerArt: HTMLCanvasElement | null = null;
+  private artBp: Blueprint | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -362,7 +364,7 @@ export class Renderer {
     }
 
     this.drawPedestal();
-    this.drawBlueprint(core);
+    if (this.artBp !== core.blueprint) this.buildTowerArt(core.blueprint);
     this.drawTower(core);
     if (core.mover && core.status !== 'over') this.drawMover(core);
     this.drawDebris(core);
@@ -689,7 +691,72 @@ export class Renderer {
     ctx.fillRect(x, yTop, wPx, 2);
   }
 
-  private drawBlockFace(xPx: number, yPx: number, wPx: number, hPx: number, hue: number, glow: boolean, level = -1): void {
+  /** Paints the run's finished-tower illustration once; blocks sample slices of it. */
+  private buildTowerArt(bp: Blueprint): void {
+    const P = 4;
+    const head = 8;
+    const c = document.createElement('canvas');
+    c.width = 120 * P;
+    c.height = (bp.height * WORLD.blockHeight + head) * P;
+    const g = c.getContext('2d');
+    if (!g) return;
+    const H = c.height;
+    const wx = (x: number): number => (x + 60) * P;
+    const wall = g.createLinearGradient(0, 0, 0, H);
+    wall.addColorStop(0, '#4a5578');
+    wall.addColorStop(0.5, '#39425f');
+    wall.addColorStop(1, '#2b3349');
+    g.fillStyle = wall;
+    g.fillRect(0, 0, c.width, H);
+    const rowH = WORLD.blockHeight * P;
+    for (let lv = 0; lv < bp.height; lv++) {
+      const y = H - (lv + 1) * rowH;
+      const wB = bp.widths[lv];
+      // Floor seam keeps the mural continuous across blocks.
+      g.fillStyle = 'rgba(0,0,0,0.28)';
+      g.fillRect(0, y, c.width, 1);
+      // Window grid inside the silhouette width.
+      for (let x = -36; x <= 36; x += 12) {
+        if (Math.abs(x) > wB / 2 - 5) continue;
+        g.fillStyle = hash01(lv, x) < 0.4 ? '#ffd9a0' : '#0e1626';
+        g.fillRect(wx(x - 3), y + rowH * 0.3, 6 * P, rowH * 0.44);
+      }
+      // Pilasters trace the silhouette edges.
+      g.fillStyle = '#6a76a0';
+      g.fillRect(wx(-wB / 2), y, 2 * P, rowH);
+      g.fillRect(wx(wB / 2 - 2), y, 2 * P, rowH);
+      // Cornice ledge where the plan steps inward.
+      if (lv > 0 && wB < bp.widths[lv - 1]) {
+        g.fillStyle = '#8a96c0';
+        g.fillRect(wx(-wB / 2 - 2), y, (wB + 4) * P, 3 * P);
+      }
+      // Podium entrance arches on the lowest floors.
+      if (lv < 3) {
+        g.fillStyle = '#101828';
+        g.beginPath();
+        g.arc(wx(0), y + rowH * 0.75, wB * 0.16 * P, Math.PI, 0);
+        g.fill();
+        g.fillRect(wx(-wB * 0.16), y + rowH * 0.75, wB * 0.32 * P, rowH * 0.25);
+      }
+    }
+    // Crown: spire with a beacon above the top floor.
+    const topW = bp.widths[bp.height - 1];
+    g.fillStyle = '#c8d2f0';
+    g.beginPath();
+    g.moveTo(wx(-topW / 2), head * P);
+    g.lineTo(wx(0), 2);
+    g.lineTo(wx(topW / 2), head * P);
+    g.closePath();
+    g.fill();
+    g.fillStyle = '#ff5a5a';
+    g.beginPath();
+    g.arc(wx(0), 3, 2.5, 0, TWO_PI);
+    g.fill();
+    this.towerArt = c;
+    this.artBp = bp;
+  }
+
+  private drawBlockFace(xPx: number, yPx: number, wPx: number, hPx: number, hue: number, glow: boolean, level = -1, worldX = 0, worldW = 0): void {
     const ctx = this.ctx;
     const r = Math.min(5, hPx * 0.22);
     const g = ctx.createLinearGradient(0, yPx, 0, yPx + hPx);
@@ -724,56 +791,27 @@ export class Renderer {
     // Crisp lit top edge.
     ctx.fillStyle = 'rgba(255,255,255,0.45)';
     ctx.fillRect(xPx, yPx + 0.5, wPx, 1.5);
-    // Floor theme: ribbon-window curtain wall, palette per zone.
-    if (level >= 0 && hPx >= 9) {
+    // Tower mural: the run's finished picture, sliced per floor in world space.
+    if (level >= 0 && this.towerArt && worldW > 0) {
+      const P = 4;
+      const bp = this.artBp!;
+      const head = 8;
+      const sh = WORLD.blockHeight * P;
+      const sy0 = (bp.height * WORLD.blockHeight + head - (level + 1) * WORLD.blockHeight) * P;
+      const sw = worldW * P;
+      const sx0 = Math.max(0, Math.min(this.towerArt.width - sw, (worldX - worldW / 2 + 60) * P));
+      ctx.drawImage(this.towerArt, sx0, sy0, sw, sh, xPx, yPx, wPx, hPx);
+      // Hue wash keeps the ramp identity over the monochrome mural.
+      ctx.fillStyle = `hsla(${hue} 70% 62% / 0.3)`;
+      ctx.beginPath();
+      ctx.roundRect(xPx, yPx, wPx, hPx, r);
+      ctx.fill();
       const zi = zoneAtAlt(level);
-      const inset = Math.max(1.5, wPx * 0.07);
-      const bx = xPx + inset;
-      const bw = wPx - inset * 2;
-      const bandH = Math.max(2.5, (hPx - faceH) * 0.52);
-      const by = yPx + faceH + (hPx - faceH) * 0.24;
-      const bg = ctx.createLinearGradient(0, by, 0, by + bandH);
-      if (zi === 0) {
-        bg.addColorStop(0, 'rgba(214,240,255,0.78)');
-        bg.addColorStop(1, 'rgba(64,124,176,0.55)');
-      } else if (zi === 1) {
-        bg.addColorStop(0, 'rgba(255,198,142,0.82)');
-        bg.addColorStop(1, 'rgba(148,82,92,0.5)');
-      } else if (zi === 2) {
-        bg.addColorStop(0, 'rgba(16,22,40,0.9)');
-        bg.addColorStop(1, 'rgba(8,12,26,0.9)');
-      } else {
-        bg.addColorStop(0, 'rgba(10,16,30,0.92)');
-        bg.addColorStop(1, 'rgba(6,10,22,0.92)');
-      }
-      ctx.fillStyle = bg;
-      ctx.fillRect(bx, by, bw, bandH);
-      // Panes: lit segments per zone plus thin mullions.
-      const panes = Math.max(3, Math.floor(bw / 12));
-      const pw = bw / panes;
-      for (let i = 0; i < panes; i++) {
-        const px = bx + i * pw;
-        const r = hash01(level, i);
-        if (zi === 2 && r < 0.45) {
-          ctx.fillStyle = `rgba(255,214,150,${0.5 + 0.4 * r})`;
-          ctx.fillRect(px + pw * 0.16, by + bandH * 0.18, pw * 0.68, bandH * 0.64);
-        } else if (zi === 3 && r < 0.3) {
-          ctx.fillStyle = `rgba(170,235,255,${0.3 + 0.3 * r})`;
-          ctx.fillRect(px + pw * 0.16, by + bandH * 0.18, pw * 0.68, bandH * 0.64);
-        } else if (zi <= 1 && r < 0.22) {
-          ctx.fillStyle = 'rgba(255,255,255,0.5)';
-          ctx.fillRect(px + pw * 0.16, by + bandH * 0.18, pw * 0.68, bandH * 0.64);
-        }
-        ctx.fillStyle = 'rgba(10,14,26,0.35)';
-        ctx.fillRect(px + pw - 0.5, by, 1, bandH);
-      }
-      // Spandrel highlight above the band.
-      ctx.fillStyle = 'rgba(255,255,255,0.18)';
-      ctx.fillRect(bx, by - 1, bw, 1);
-      if (zi === 3 && level % 10 === 9) {
-        ctx.fillStyle = `rgba(255,90,90,${0.35 + 0.65 * Math.abs(Math.sin(this.time * 2.6))})`;
+      const tint = zi === 2 ? 'rgba(10,16,40,0.35)' : zi === 3 ? 'rgba(4,8,20,0.45)' : zi === 1 ? 'rgba(255,150,90,0.1)' : null;
+      if (tint) {
+        ctx.fillStyle = tint;
         ctx.beginPath();
-        ctx.arc(xPx + wPx - Math.max(3, wPx * 0.08), yPx + faceH * 0.5, Math.max(1.5, hPx * 0.09), 0, TWO_PI);
+        ctx.roundRect(xPx, yPx, wPx, hPx, r);
         ctx.fill();
       }
     }
@@ -803,15 +841,7 @@ export class Renderer {
         hB = hPx * (1 - 0.22 * k);
         wPx = b.width * this.scale * (1 + 0.14 * k);
       }
-      this.drawBlockFace(this.sx(b.x) + dx - wPx / 2, yPx + (hPx - hB), wPx, hB, b.hue, false, b.level);
-      // Setback cornice where the blueprint steps inward.
-      const bpw = core.blueprint.widths;
-      if (b.level > 0 && bpw[Math.min(b.level, bpw.length - 1)] < bpw[b.level - 1]) {
-        ctx.fillStyle = `hsl(${b.hue} 70% 72%)`;
-        ctx.fillRect(this.sx(b.x) + dx - wPx / 2 - 3, yPx + (hPx - hB) - 2, wPx + 6, 3);
-        ctx.fillStyle = 'rgba(0,0,0,0.25)';
-        ctx.fillRect(this.sx(b.x) + dx - wPx / 2 - 3, yPx + (hPx - hB) + 1, wPx + 6, 1);
-      }
+      this.drawBlockFace(this.sx(b.x) + dx - wPx / 2, yPx + (hPx - hB), wPx, hB, b.hue, false, b.level, b.x, b.width);
       // Contact shadow cast by the block above onto the overlap zone.
       const next = core.tower[b.level + 1];
       if (next) {
@@ -826,29 +856,6 @@ export class Renderer {
         }
       }
     }
-  }
-
-  /** Ghost outline of the remaining blueprint: the picture yet to assemble. */
-  private drawBlueprint(core: GameCore): void {
-    if (core.status === 'ready') return;
-    const ctx = this.ctx;
-    const bp = core.blueprint;
-    const hPx = WORLD.blockHeight * this.scale;
-    const last = Math.min(bp.height, core.tower.length + 60);
-    ctx.save();
-    const zi = zoneAtAlt(core.tower.length);
-    ctx.strokeStyle = zi <= 1 ? 'rgba(28,48,88,0.3)' : 'rgba(170,200,255,0.16)';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([4, 4]);
-    for (let lv = core.tower.length; lv < last; lv++) {
-      const topY = (lv + 1) * WORLD.blockHeight;
-      const yPx = this.sy(topY);
-      if (yPx < -hPx) break;
-      const w = bp.widths[Math.min(lv, bp.widths.length - 1)] * this.scale;
-      ctx.strokeRect(this.sx(0) + this.leanK * topY - w / 2, yPx, w, hPx);
-    }
-    ctx.setLineDash([]);
-    ctx.restore();
   }
 
   private drawMover(core: GameCore): void {
@@ -893,7 +900,7 @@ export class Renderer {
       if (this.reduceMotion) hue = 40;
       else ctx.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(this.time * 26));
     }
-    this.drawBlockFace(this.sx(m.x) + dx - wPx / 2, yPx, wPx, hPx, hue, true, level);
+    this.drawBlockFace(this.sx(m.x) + dx - wPx / 2, yPx, wPx, hPx, hue, true, level, m.x, m.width);
     ctx.restore();
   }
 
