@@ -478,3 +478,35 @@ kbd {
     font-size: 36px;
   }
 }
+
+#over-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: rgba(10, 14, 28, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(8px);
+  z-index: 40;
+}
+#over-bar span {
+  font: 700 13px system-ui, sans-serif;
+  color: #fff;
+  margin-right: 4px;
+}
+#over-bar button {
+  font: 700 12px system-ui, sans-serif;
+  color: #dfe6ff;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 10px;
+  padding: 7px 12px;
+}
+#over-bar button:active {
+  transform: scale(0.96);
+}

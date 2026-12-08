@@ -346,7 +346,7 @@ export class Renderer {
         this.onCineDone = null;
         if (done) done();
       }
-    } else {
+    } else if (core.status !== 'over') {
       // Camera: keep the action around 48% screen height once the tower is tall.
       const camTarget = Math.max(0, core.towerTopY - (0.42 * this.h) / this.scale);
       this.camY += (camTarget - this.camY) * Math.min(1, dt * 3);

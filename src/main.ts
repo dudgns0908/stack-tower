@@ -34,6 +34,8 @@ const settingsPanel = $('settings');
 const setMotion = $('set-motion') as HTMLInputElement;
 const setHaptics = $('set-haptics') as HTMLInputElement;
 const setPopups = $('set-popups') as HTMLInputElement;
+const overBar = $('over-bar');
+const barText = $('bar-text');
 const shieldsEl = $('shields');
 const statBlocksEl = $('stat-blocks');
 const statPerfectEl = $('stat-perfect');
@@ -50,6 +52,7 @@ function setScreen(el: HTMLElement | null): void {
   for (const s of [screenStart, screenPause, screenOver]) s.classList.toggle('hidden', s !== el);
   hudEl.classList.toggle('hidden', el !== null);
   hudButtons.classList.toggle('dimmed', el === screenStart);
+  overBar.classList.toggle('hidden', el !== null);
 }
 
 function updateHud(): void {
@@ -126,16 +129,6 @@ function drawTowerCard(): void {
   const bottom = cv.height - 8;
   ctx.fillStyle = 'rgba(15,20,34,0.85)';
   ctx.fillRect(cx - WORLD.baseWidth * s * 0.62, bottom - 4, WORLD.baseWidth * s * 1.24, 4);
-  // Blueprint outline: the picture the blocks were meant to assemble.
-  ctx.strokeStyle = 'rgba(170,200,255,0.35)';
-  ctx.lineWidth = 1;
-  ctx.setLineDash([3, 3]);
-  for (let lv = 0; lv < core.blueprint.height; lv++) {
-    const w = core.blueprint.widths[Math.min(lv, core.blueprint.widths.length - 1)] * s;
-    const h = Math.max(1.5, WORLD.blockHeight * s);
-    ctx.strokeRect(cx - w / 2, bottom - 4 - (lv + 1) * h, w, h);
-  }
-  ctx.setLineDash([]);
   for (const b of core.tower) {
     const w = Math.max(2, b.width * s);
     const h = Math.max(1.5, WORLD.blockHeight * s);
@@ -247,7 +240,7 @@ function shareShot(): void {
     const file = new File([blob], `stack-tower-${core.placed}f.png`, { type: 'image/png' });
     const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
     if (nav.canShare && nav.canShare({ files: [file] })) {
-      navigator.share({ files: [file], title: 'STACK TOWER', text: `${core.placed}층 쌓음` }).catch(() => {});
+      navigator.share({ files: [file], title: 'STACK TOWER', text: `${core.placed}층 · STACK TOWER https://dudgns0908.github.io/stack-tower/` }).catch(() => {});
     } else {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -339,6 +332,26 @@ setPopups.addEventListener('change', () => {
   savePopups(store, popupsOn);
   renderer.showPopups = popupsOn;
 });
+
+$('btn-close-over').addEventListener('click', () => {
+  sfx.click();
+  screenOver.classList.add('hidden');
+  overModalShown = false;
+  barText.textContent = `${core.placed}층 · ${core.score}점`;
+  overBar.classList.remove('hidden');
+});
+$('btn-over-open').addEventListener('click', () => {
+  sfx.click();
+  overBar.classList.add('hidden');
+  setScreen(screenOver);
+  overModalShown = true;
+  overScreenAt = performance.now();
+});
+$('btn-over-retry').addEventListener('click', () => {
+  sfx.click();
+  startGame();
+});
+$('btn-over-share').addEventListener('click', shareShot);
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && core.status === 'playing') togglePause();
