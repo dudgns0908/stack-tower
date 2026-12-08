@@ -746,17 +746,13 @@ export class Renderer {
       }
       ctx.restore();
     }
-    const wPx = WORLD.baseWidth * 1.5 * this.scale;
-    const x = this.w / 2 - wPx / 2;
+    // Soft ground shade below the horizon; no hard platform box.
     const yTop = this.sy(0);
-    const g = ctx.createLinearGradient(0, yTop, 0, yTop + 70);
-    g.addColorStop(0, 'rgba(9,12,24,0.95)');
-    g.addColorStop(1, 'rgba(9,12,24,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(x, yTop, wPx, 70);
-    // Lit top edge so the platform reads as a surface, not a fade.
-    ctx.fillStyle = 'rgba(255,255,255,0.12)';
-    ctx.fillRect(x, yTop, wPx, 2);
+    const gg = ctx.createLinearGradient(0, yTop, 0, this.h);
+    gg.addColorStop(0, `rgba(16,24,18,${0.35 + 0.25 * dayF})`);
+    gg.addColorStop(1, 'rgba(16,24,18,0)');
+    ctx.fillStyle = gg;
+    ctx.fillRect(0, yTop, this.w, this.h - yTop);
   }
 
   /** Jagged mountain ridge in world heights, filled down to the ground line. */
