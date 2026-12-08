@@ -110,9 +110,9 @@ function endGame(): void {
     statPerfectEl.textContent = core.placed > 0 ? `${Math.round((core.perfects / core.placed) * 100)}%` : '0%';
     statComboEl.textContent = String(core.bestCombo);
     drawTowerCard();
-    setScreen(screenOver);
+    barText.textContent = `${core.placed}층 · ${core.score}점${newRecord ? ' · NEW RECORD!' : ''}`;
+    overBar.classList.remove('hidden');
     overScreenAt = performance.now();
-    overModalShown = true;
     if (newRecord) sfx.record();
   });
 }

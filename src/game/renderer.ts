@@ -13,6 +13,7 @@ interface Particle {
   size: number;
   hue: number;
   kind: 'spark' | 'ring' | 'dust';
+  w?: number;
 }
 
 interface Popup {
@@ -152,7 +153,8 @@ export class Renderer {
     this.spawnDust(ev.x - ev.width / 2, ev.y, ev.hue, 4 + Math.round(3 * ck));
     this.spawnDust(ev.x + ev.width / 2, ev.y, ev.hue, 4 + Math.round(3 * ck));
     this.swayImpulse(ev.delta);
-    this.spawnSparks(ev.x, ev.y + WORLD.blockHeight / 2, ev.hue, 10 + Math.round(12 * ck), 110 + 70 * ck);
+    this.spawnSparks(ev.x - ev.width / 2, ev.y + WORLD.blockHeight / 2, ev.hue, 5 + Math.round(6 * ck), 110 + 70 * ck);
+    this.spawnSparks(ev.x + ev.width / 2, ev.y + WORLD.blockHeight / 2, ev.hue, 5 + Math.round(6 * ck), 110 + 70 * ck);
     this.particles.push({
       x: ev.x,
       y: ev.y + WORLD.blockHeight,
@@ -161,6 +163,7 @@ export class Renderer {
       life: 0.35,
       maxLife: 0.35,
       size: 5 + 5 * ck,
+      w: ev.width / 2,
       hue: ev.hue,
       kind: 'ring',
     });
@@ -193,10 +196,12 @@ export class Renderer {
       life: 0.55,
       maxLife: 0.55,
       size: 9 + 7 * ck,
+      w: ev.width / 2,
       hue: ev.hue,
       kind: 'ring',
     });
-    this.spawnSparks(ev.x, ev.y + WORLD.blockHeight / 2, ev.hue, 16 + Math.round(14 * ck), 170 + 80 * ck);
+    this.spawnSparks(ev.x - ev.width / 2, ev.y + WORLD.blockHeight / 2, ev.hue, 8 + Math.round(7 * ck), 170 + 80 * ck);
+    this.spawnSparks(ev.x + ev.width / 2, ev.y + WORLD.blockHeight / 2, ev.hue, 8 + Math.round(7 * ck), 170 + 80 * ck);
     this.spawnSparks(ev.x, ev.y + WORLD.blockHeight / 2, 45, 8 + Math.round(10 * ck), 210 + 90 * ck);
     const label = ev.combo > 1 ? `PERFECT ×${ev.combo}` : 'PERFECT';
     this.pushPopup({
@@ -229,6 +234,7 @@ export class Renderer {
       life: 0.5,
       maxLife: 0.5,
       size: 10,
+      w: ev.width / 2,
       hue: 45,
       kind: 'ring',
     });
@@ -393,12 +399,11 @@ export class Renderer {
     }
 
     this.drawPedestal(core.placed);
-    // Particles sit behind the tower so effects never mask a block face.
-    this.updateAndDrawParticles(dt);
     if (this.artBp !== core.blueprint) this.buildTowerArt(core.blueprint);
     this.drawTower(core);
     if (core.mover && core.status !== 'over') this.drawMover(core);
     this.drawDebris(core);
+    this.updateAndDrawParticles(dt);
     this.updateAndDrawPopups(dt);
 
     ctx.restore();
@@ -1037,7 +1042,8 @@ export class Renderer {
         ctx.strokeStyle = `hsl(${p.hue} 95% 75%)`;
         ctx.lineWidth = 3 * t + 0.5;
         ctx.beginPath();
-        ctx.arc(xPx, yPx, (8 + prog * 40) * this.scale * 0.28, 0, TWO_PI);
+        const base = p.w !== undefined ? p.w * this.scale : 8 * this.scale * 0.28;
+        ctx.arc(xPx, yPx, base + prog * 30 * this.scale * 0.28, 0, TWO_PI);
         ctx.stroke();
       }
     }
