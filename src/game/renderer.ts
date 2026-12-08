@@ -1048,7 +1048,7 @@ export class Renderer {
         const prog = 1 - t;
         const hw = (p.w ?? 8) * this.scale;
         const hh = WORLD.blockHeight * 0.5 * this.scale;
-        const grow = (1 - (1 - prog) * (1 - prog)) * 22 * this.scale;
+        const grow = (1 - (1 - prog) * (1 - prog)) * 3 * this.scale;
         ctx.globalAlpha = t * t * 0.35;
         ctx.fillStyle = `hsl(${p.hue} 90% 70%)`;
         ctx.beginPath();
