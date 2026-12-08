@@ -47,9 +47,9 @@ function mulberry32(seed: number): () => number {
 /** Sky zones by tower height; palettes lerp between anchors for a smooth climb. */
 const ZONES = [
   { at: 0, top: [74, 144, 217], mid: [122, 184, 232], bot: [184, 220, 242], glowHue: 45 },
-  { at: 24, top: [10, 18, 38], mid: [22, 50, 74], bot: [39, 75, 99], glowHue: 25 },
-  { at: 48, top: [4, 7, 15], mid: [10, 21, 38], bot: [20, 38, 60], glowHue: 225 },
-  { at: 72, top: [0, 0, 4], mid: [3, 6, 18], bot: [6, 10, 26], glowHue: 210 },
+  { at: 20, top: [10, 18, 38], mid: [22, 50, 74], bot: [39, 75, 99], glowHue: 25 },
+  { at: 40, top: [4, 7, 15], mid: [10, 21, 38], bot: [20, 38, 60], glowHue: 225 },
+  { at: 58, top: [0, 0, 4], mid: [3, 6, 18], bot: [6, 10, 26], glowHue: 210 },
 ];
 
 const ZONE_NAMES = ['낮', '황혼', '밤하늘', '우주'];
@@ -86,6 +86,8 @@ export class Renderer {
   private scale = 1;
   private baseScreenY = 0;
   private camY = 0;
+  private cine: { t: number; dur: number; fromScale: number; fromCam: number; toScale: number; toCam: number } | null = null;
+  private onCineDone: (() => void) | null = null;
   private shake = 0;
   private flash = 0;
   private particles: Particle[] = [];
@@ -156,7 +158,7 @@ export class Renderer {
       this.spawnSparks(ev.x, ev.y + WORLD.blockHeight / 2, 45, 8, 160);
       this.pushPopup({
         x: ev.x,
-        y: ev.y + WORLD.blockHeight * 1.8,
+        y: ev.y + WORLD.blockHeight * 2.8,
         text: '아슬아슬!',
         life: 1.1,
         maxLife: 1.1,
@@ -166,7 +168,7 @@ export class Renderer {
     }
     this.pushPopup({
       x: ev.x,
-      y: ev.y + WORLD.blockHeight,
+      y: ev.y + WORLD.blockHeight * 2.5,
       text: `+${ev.gained}`,
       life: 0.9,
       maxLife: 0.9,
@@ -196,7 +198,7 @@ export class Renderer {
     const label = ev.combo > 1 ? `PERFECT ×${ev.combo}  +${ev.gained}` : `PERFECT  +${ev.gained}`;
     this.pushPopup({
       x: ev.x,
-      y: ev.y + WORLD.blockHeight + 4,
+      y: ev.y + WORLD.blockHeight * 2.5,
       text: label,
       life: 1.1,
       maxLife: 1.1,
@@ -229,7 +231,7 @@ export class Renderer {
     });
     this.pushPopup({
       x: ev.x,
-      y: ev.y + WORLD.blockHeight + 4,
+      y: ev.y + WORLD.blockHeight * 2.5,
       text: `SHIELD SAVE  +${ev.gained}`,
       life: 1.1,
       maxLife: 1.1,
@@ -312,6 +314,16 @@ export class Renderer {
     this.swayV += Math.max(-1, Math.min(1, delta / 50)) * 1.5;
   }
 
+  /** Game-over showcase: zoom out to frame the whole run, then hand back. */
+  startOverCinematic(core: GameCore, done: () => void): void {
+    const top = core.placed * WORLD.blockHeight;
+    const span = top + 80;
+    const toScale = Math.max(0.3, Math.min(this.w / (WORLD.width + 60), (this.h * 0.86) / span));
+    const toCam = top / 2 - (this.baseScreenY - this.h / 2) / toScale;
+    this.cine = { t: 0, dur: 1.8, fromScale: this.scale, fromCam: this.camY, toScale, toCam };
+    this.onCineDone = done;
+  }
+
   // ---- main draw ----
 
   render(core: GameCore, dt: number): void {
@@ -319,9 +331,23 @@ export class Renderer {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     if (!this.reduceMotion) this.time += dt;
 
-    // Camera: keep the action around 48% screen height once the tower is tall.
-    const camTarget = Math.max(0, core.towerTopY - (0.42 * this.h) / this.scale);
-    this.camY += (camTarget - this.camY) * Math.min(1, dt * 3);
+    if (this.cine) {
+      const c = this.cine;
+      c.t += dt;
+      const e = 1 - Math.pow(1 - Math.min(1, c.t / c.dur), 3);
+      this.scale = c.fromScale + (c.toScale - c.fromScale) * e;
+      this.camY = c.fromCam + (c.toCam - c.fromCam) * e;
+      if (c.t >= c.dur) {
+        this.cine = null;
+        const done = this.onCineDone;
+        this.onCineDone = null;
+        if (done) done();
+      }
+    } else {
+      // Camera: keep the action around 48% screen height once the tower is tall.
+      const camTarget = Math.max(0, core.towerTopY - (0.42 * this.h) / this.scale);
+      this.camY += (camTarget - this.camY) * Math.min(1, dt * 3);
+    }
 
     this.shake = Math.max(0, this.shake - dt * 22);
     this.flash = Math.max(0, this.flash - dt * 0.9);
@@ -363,7 +389,7 @@ export class Renderer {
       ctx.translate((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
     }
 
-    this.drawPedestal();
+    this.drawPedestal(core.placed);
     if (this.artBp !== core.blueprint) this.buildTowerArt(core.blueprint);
     this.drawTower(core);
     if (core.mover && core.status !== 'over') this.drawMover(core);
@@ -413,10 +439,10 @@ export class Renderer {
     this.zone = zi;
 
     // The sun: high at dawn, sinking toward the horizon as the tower climbs.
-    const sunF = 1 - ss(8, 20, lvl);
+    const sunF = 1 - ss(6, 16, lvl);
     if (sunF > 0.01) {
       const sxp = this.w * 0.74;
-      const syp = this.h * (0.16 + 0.55 * ss(0, 20, lvl));
+      const syp = this.h * (0.16 + 0.55 * ss(0, 16, lvl));
       const sr = this.h * 0.045;
       const halo = ctx.createRadialGradient(sxp, syp, 0, sxp, syp, sr * 6);
       halo.addColorStop(0, `rgba(255,244,214,${0.5 * sunF})`);
@@ -432,29 +458,29 @@ export class Renderer {
 
     if (!this.stars) {
       const rnd = mulberry32(20261208);
-      this.stars = Array.from({ length: 90 }, () => ({
+      this.stars = Array.from({ length: 140 }, () => ({
         x: rnd(),
         y: rnd() * 0.9,
-        r: 0.6 + rnd() * 1.3,
+        r: 0.8 + rnd() * 1.6,
         ph: rnd() * TWO_PI,
         sp: 0.6 + rnd() * 1.6,
       }));
     }
     // Starfield: quiet depth cue; the sky reads denser as the tower climbs.
-    const sky = ss(14, 32, lvl) * 0.85 + (zi >= 3 ? 0.15 : 0);
+    const sky = ss(10, 26, lvl) * 0.85 + (zi >= 3 ? 0.15 : 0);
     const drift = this.camY * this.scale * 0.12;
     ctx.fillStyle = '#dfe6ff';
     for (const s of this.stars) {
       const py = (((s.y * this.h + drift) % this.h) + this.h) % this.h;
       const tw = this.reduceMotion ? 0.65 : 0.45 + 0.55 * Math.sin(this.time * s.sp + s.ph);
-      ctx.globalAlpha = sky * (0.12 + 0.3 * tw) * (s.r / 1.9);
+      ctx.globalAlpha = sky * (0.25 + 0.5 * tw) * (s.r / 2.4);
       ctx.fillRect(s.x * this.w, py, s.r, s.r);
     }
     ctx.globalAlpha = 1;
 
     // Drifting cloud banks behind the tower; bold by day, gone in space.
-    const nightF = ss(14, 32, lvl);
-    const gate = 1 - ss(30, 50, lvl);
+    const nightF = ss(10, 26, lvl);
+    const gate = 1 - ss(24, 40, lvl);
     const cloudK = 1 + 1.6 * (1 - nightF);
     if (gate > 0.01) {
       if (!this.clouds) {
@@ -569,7 +595,7 @@ export class Renderer {
     ctx.fillRect(0, 0, this.w, this.h);
 
     // Earth limb: in space the climb pays off with the planet's rim below.
-    const earthF = ss(56, 68, lvl);
+    const earthF = ss(44, 56, lvl);
     if (earthF > 0.01) {
       const eg = ctx.createRadialGradient(this.w / 2, this.h * 1.42, this.h * 0.55, this.w / 2, this.h * 1.42, this.h * 1.05);
       eg.addColorStop(0, `rgba(90,150,230,${0.3 * earthF})`);
@@ -617,67 +643,109 @@ export class Renderer {
     const ctx = this.ctx;
     ctx.save();
     ctx.globalAlpha = v.alpha;
-    ctx.fillStyle = 'rgba(14,19,33,0.75)';
+    ctx.fillStyle = 'rgba(9,13,27,0.92)';
     if (v.type === 0) {
       // Blimp.
       ctx.beginPath();
-      ctx.ellipse(v.x, v.y, 34, 12, 0, 0, TWO_PI);
+      ctx.ellipse(v.x, v.y, 52, 18, 0, 0, TWO_PI);
       ctx.fill();
+      ctx.strokeStyle = 'rgba(170,200,255,0.3)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(v.x - 32, v.y);
-      ctx.lineTo(v.x - 46, v.y - 8);
-      ctx.lineTo(v.x - 46, v.y + 8);
+      ctx.moveTo(v.x - 50, v.y);
+      ctx.lineTo(v.x - 70, v.y - 12);
+      ctx.lineTo(v.x - 70, v.y + 12);
       ctx.closePath();
       ctx.fill();
-      ctx.fillRect(v.x - 8, v.y + 10, 16, 5);
+      ctx.fillRect(v.x - 11, v.y + 15, 22, 7);
       ctx.strokeStyle = 'rgba(255,255,255,0.22)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.ellipse(v.x, v.y - 3, 26, 5, 0, Math.PI, TWO_PI);
+      ctx.ellipse(v.x, v.y - 4, 40, 7, 0, Math.PI, TWO_PI);
       ctx.stroke();
+      ctx.fillStyle = `rgba(255,90,90,${0.35 + 0.65 * Math.abs(Math.sin(this.time * 6))})`;
+      ctx.beginPath();
+      ctx.arc(v.x, v.y - 20, 3, 0, TWO_PI);
+      ctx.fill();
     } else if (v.type === 1) {
       // Satellite with solar panels.
-      ctx.fillRect(v.x - 7, v.y - 5, 14, 10);
-      ctx.fillRect(v.x - 30, v.y - 3, 20, 6);
-      ctx.fillRect(v.x + 10, v.y - 3, 20, 6);
-      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(v.x, v.y - 8, 5, Math.PI * 0.15, Math.PI * 0.85, true);
+      ctx.fillRect(v.x - 10, v.y - 7, 20, 14);
+      ctx.fillRect(v.x - 44, v.y - 4, 30, 9);
+      ctx.fillRect(v.x + 14, v.y - 4, 30, 9);
+      ctx.strokeStyle = 'rgba(170,200,255,0.3)';
+      ctx.lineWidth = 1.5;
       ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(v.x, v.y - 11, 7, Math.PI * 0.15, Math.PI * 0.85, true);
+      ctx.stroke();
+      ctx.fillStyle = `rgba(120,255,160,${0.4 + 0.6 * Math.abs(Math.sin(this.time * 5))})`;
+      ctx.fillRect(v.x - 2, v.y - 9, 4, 3);
     } else if (v.type === 2) {
       // Floating island.
       ctx.beginPath();
-      ctx.ellipse(v.x, v.y, 30, 9, 0, 0, TWO_PI);
+      ctx.ellipse(v.x, v.y, 46, 13, 0, 0, TWO_PI);
       ctx.fill();
+      ctx.strokeStyle = 'rgba(170,200,255,0.3)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(v.x - 26, v.y + 3);
-      ctx.lineTo(v.x, v.y + 26);
-      ctx.lineTo(v.x + 26, v.y + 3);
+      ctx.moveTo(v.x - 40, v.y + 4);
+      ctx.lineTo(v.x, v.y + 38);
+      ctx.lineTo(v.x + 40, v.y + 4);
       ctx.closePath();
       ctx.fill();
+      ctx.strokeStyle = 'rgba(170,200,255,0.3)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
     } else {
       // Comet: bright head with a tail against travel direction.
       const t = v.vx > 0 ? -1 : 1;
-      const grad = ctx.createLinearGradient(v.x, v.y, v.x + t * 60, v.y - 6);
-      grad.addColorStop(0, 'rgba(220,235,255,0.5)');
+      const grad = ctx.createLinearGradient(v.x, v.y, v.x + t * 95, v.y - 8);
+      grad.addColorStop(0, 'rgba(220,235,255,0.7)');
       grad.addColorStop(1, 'rgba(220,235,255,0)');
       ctx.strokeStyle = grad;
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 6;
       ctx.beginPath();
       ctx.moveTo(v.x, v.y);
-      ctx.lineTo(v.x + t * 60, v.y - 6);
+      ctx.lineTo(v.x + t * 95, v.y - 8);
       ctx.stroke();
-      ctx.fillStyle = 'rgba(235,245,255,0.75)';
+      ctx.fillStyle = 'rgba(235,245,255,0.9)';
       ctx.beginPath();
-      ctx.arc(v.x, v.y, 4, 0, TWO_PI);
+      ctx.arc(v.x, v.y, 6, 0, TWO_PI);
       ctx.fill();
     }
     ctx.restore();
   }
 
-  private drawPedestal(): void {
+  private drawPedestal(lvl: number): void {
     const ctx = this.ctx;
+    const dayF = 1 - ss(8, 20, lvl);
+    if (dayF > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = dayF;
+      // Hazy ridges behind the meadow, anchored to the world so they sink as we climb.
+      this.drawRidge(36, 22, 'rgba(126,152,178,0.5)', 11);
+      this.drawRidge(22, 11, 'rgba(94,122,148,0.7)', 29);
+      // Meadow the tower stands on.
+      const yTop = this.sy(2);
+      const mw = Math.max(this.w * 1.2, 340 * this.scale);
+      const mg = ctx.createLinearGradient(0, yTop, 0, yTop + 30);
+      mg.addColorStop(0, 'rgba(104,176,98,0.95)');
+      mg.addColorStop(1, 'rgba(52,110,66,0.9)');
+      ctx.fillStyle = mg;
+      ctx.fillRect(this.w / 2 - mw / 2, yTop, mw, 30);
+      ctx.fillStyle = 'rgba(140,208,120,0.9)';
+      const rnd = mulberry32(5);
+      for (let i = 0; i < 60; i++) {
+        const gx = this.w / 2 - mw / 2 + rnd() * mw;
+        const gh = 3 + rnd() * 6;
+        ctx.fillRect(gx, yTop - gh, 1.6, gh);
+      }
+      ctx.restore();
+    }
     const wPx = WORLD.baseWidth * 1.5 * this.scale;
     const x = this.w / 2 - wPx / 2;
     const yTop = this.sy(0);
@@ -689,6 +757,21 @@ export class Renderer {
     // Lit top edge so the platform reads as a surface, not a fade.
     ctx.fillStyle = 'rgba(255,255,255,0.12)';
     ctx.fillRect(x, yTop, wPx, 2);
+  }
+
+  /** Jagged mountain ridge in world heights, filled down to the ground line. */
+  private drawRidge(hi: number, lo: number, color: string, seed: number): void {
+    const ctx = this.ctx;
+    const rnd = mulberry32(seed);
+    ctx.beginPath();
+    ctx.moveTo(-30, this.sy(-6));
+    for (let x = -30; x <= this.w + 30; x += 30) {
+      ctx.lineTo(x, this.sy(lo + rnd() * (hi - lo)));
+    }
+    ctx.lineTo(this.w + 30, this.sy(-6));
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
   }
 
   /** Paints the run's finished-tower illustration once; blocks sample slices of it. */
@@ -797,7 +880,7 @@ export class Renderer {
       const bp = this.artBp!;
       const head = 8;
       const sh = WORLD.blockHeight * P;
-      const sy0 = (bp.height * WORLD.blockHeight + head - (level + 1) * WORLD.blockHeight) * P;
+      const sy0 = Math.max(0, (bp.height * WORLD.blockHeight + head - (level + 1) * WORLD.blockHeight) * P);
       const sw = worldW * P;
       // Block-local center crop: the face never slides as the block moves.
       const sx0 = Math.max(0, Math.min(this.towerArt.width - sw, (60 - worldW / 2) * P));
@@ -979,7 +1062,10 @@ export class Renderer {
       ctx.font = `800 ${Math.round(p.size * pop * Math.max(0.85, this.scale / 3))}px system-ui, -apple-system, "Segoe UI", sans-serif`;
       ctx.fillStyle = p.color;
       ctx.shadowColor = 'rgba(0,0,0,0.55)';
-      ctx.shadowBlur = 6;
+      ctx.shadowBlur = 10;
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+      ctx.strokeText(p.text, this.sx(p.x), this.sy(p.y));
       ctx.fillText(p.text, this.sx(p.x), this.sy(p.y));
     }
     ctx.shadowBlur = 0;

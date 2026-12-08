@@ -13,6 +13,7 @@ const sfx = new Sfx(loadMuted(store));
 let best = loadBest(store);
 let newRecord = false;
 let overScreenAt = 0;
+let overModalShown = false;
 const reduceMotionDefault = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 let reduceMotion = loadMotion(store, reduceMotionDefault);
 let haptics = loadHaptics(store, true);
@@ -79,6 +80,7 @@ function startGame(): void {
   core.start();
   renderer.resetRun();
   newRecord = false;
+  overModalShown = false;
   setScreen(null);
   updateHud();
   sfx.unlock();
@@ -92,7 +94,8 @@ function endGame(): void {
     newRecord = true;
   }
   updateHud();
-  window.setTimeout(() => {
+  overModalShown = false;
+  renderer.startOverCinematic(core, () => {
     finalScoreEl.textContent = String(core.score);
     finalBestEl.textContent = String(best);
     recordEl.classList.toggle('hidden', !newRecord);
@@ -102,8 +105,9 @@ function endGame(): void {
     drawTowerCard();
     setScreen(screenOver);
     overScreenAt = performance.now();
+    overModalShown = true;
     if (newRecord) sfx.record();
-  }, 550);
+  });
 }
 
 /** Draws the run's tower as a silhouette card on the game-over panel. */
@@ -179,7 +183,7 @@ function handleAction(): void {
       handlePlace();
       break;
     case 'over':
-      if (performance.now() - overScreenAt > 450) startGame();
+      if (overModalShown && performance.now() - overScreenAt > 450) startGame();
       break;
     case 'paused':
       core.togglePause();
@@ -295,5 +299,5 @@ requestAnimationFrame(frame);
 
 // Dev-only handle for browser automation and debugging; stripped from prod builds.
 if (import.meta.env.DEV) {
-  Object.assign(window, { __stack: { core } });
+  Object.assign(window, { __stack: { core, renderer } });
 }
