@@ -127,14 +127,23 @@ export class Renderer {
     this.canvas.width = Math.round(this.w * this.dpr);
     this.canvas.height = Math.round(this.h * this.dpr);
     // Zoom out without changing the mover's travel or placement timing.
-    this.scale = Math.min(Math.min(this.w / (WORLD.width + 10), this.h / 130) * 0.62, 2.1);
+    this.scale = this.playScale();
     this.baseScreenY = this.h * 0.9;
+  }
+
+  /** Default gameplay zoom (screen px per world unit). */
+  private playScale(): number {
+    return Math.min(Math.min(this.w / (WORLD.width + 10), this.h / 130) * 0.62, 2.1);
   }
 
   /** Clears per-run background state (landmark queue). */
   resetRun(): void {
     this.visitor = null;
     this.nextVisitor = LANDMARK_STEP;
+    this.cine = null;
+    this.onCineDone = null;
+    this.scale = this.playScale();
+    this.camY = 0;
   }
 
   private sx(x: number): number {
@@ -327,7 +336,7 @@ export class Renderer {
   startOverCinematic(core: GameCore, done: () => void): void {
     const top = core.placed * WORLD.blockHeight;
     const span = top + 80;
-    const toScale = Math.max(0.3, Math.min(this.w / (WORLD.width + 60), (this.h * 0.86) / span));
+    const toScale = Math.min(this.playScale(), Math.min(this.w / (WORLD.width + 60), (this.h * 0.86) / span));
     const toCam = top / 2 - (this.baseScreenY - this.h / 2) / toScale;
     this.cine = { t: 0, dur: 1.8, fromScale: this.scale, fromCam: this.camY, toScale, toCam };
     this.onCineDone = done;
@@ -1039,8 +1048,8 @@ export class Renderer {
         const prog = 1 - t;
         const hw = (p.w ?? 8) * this.scale;
         const hh = WORLD.blockHeight * 0.5 * this.scale;
-        const grow = prog * 2 * this.scale;
-        ctx.globalAlpha = t * 0.3;
+        const grow = (1 - (1 - prog) * (1 - prog)) * 10 * this.scale;
+        ctx.globalAlpha = t * t * 0.35;
         ctx.fillStyle = `hsl(${p.hue} 90% 70%)`;
         ctx.beginPath();
         ctx.roundRect(xPx - hw, yPx - hh, hw * 2, hh * 2, 4);
