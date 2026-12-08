@@ -54,6 +54,22 @@ const ZONES = [
 
 const ZONE_NAMES = ['낮', '황혼', '밤하늘', '우주'];
 
+/** Floors between background landmark visits. */
+const LANDMARK_STEP = 25;
+
+/** Zone index for a floor level (window theme per floor). */
+function zoneAtAlt(level: number): number {
+  let zi = 0;
+  for (let i = 0; i < ZONES.length; i++) if (level >= ZONES[i].at) zi = i;
+  return zi;
+}
+
+/** Deterministic 0..1 hash for per-floor window patterns. */
+function hash01(a: number, b: number): number {
+  const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+
 function ss(a: number, b: number, x: number): number {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -88,6 +104,8 @@ export class Renderer {
   private meteorIn = 6;
   private zone = 0;
   private skyProg = 0;
+  private visitor: { type: number; x: number; y: number; vx: number; alpha: number } | null = null;
+  private nextVisitor = LANDMARK_STEP;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -107,6 +125,12 @@ export class Renderer {
     // Zoom out without changing the mover's travel or placement timing.
     this.scale = Math.min(Math.min(this.w / (WORLD.width + 10), this.h / 130) * 0.62, 2.1);
     this.baseScreenY = this.h * 0.9;
+  }
+
+  /** Clears per-run background state (landmark queue). */
+  resetRun(): void {
+    this.visitor = null;
+    this.nextVisitor = LANDMARK_STEP;
   }
 
   private sx(x: number): number {
@@ -167,7 +191,8 @@ export class Renderer {
     });
     this.spawnSparks(ev.x, ev.y + WORLD.blockHeight / 2, ev.hue, 10, 150);
     this.spawnSparks(ev.x, ev.y + WORLD.blockHeight / 2, 45, 5, 190);
-    const label = ev.combo > 1 ? `PERFECT ×${ev.combo}  +${ev.gained}` : `PERFECT  +${ev.gained}`;
+    const goldLabel = ev.level % WORLD.goldEvery === 0 ? 'GOLDEN ' : '';
+    const label = goldLabel + (ev.combo > 1 ? `PERFECT ×${ev.combo}  +${ev.gained}` : `PERFECT  +${ev.gained}`);
     this.pushPopup({
       x: ev.x,
       y: ev.y + WORLD.blockHeight + 4,
@@ -498,6 +523,41 @@ export class Renderer {
       }
     }
 
+    // Landmark visitor every LANDMARK_STEP floors: a silhouette drifts by.
+    if (!this.visitor && core.placed >= this.nextVisitor) {
+      this.nextVisitor += LANDMARK_STEP;
+      const type = (Math.floor(this.nextVisitor / LANDMARK_STEP) - 2) % 4;
+      const dirV = type % 2 === 0 ? 1 : -1;
+      this.visitor = {
+        type,
+        x: dirV === 1 ? -90 : this.w + 90,
+        y: this.h * (0.12 + Math.random() * 0.18),
+        vx: dirV * (40 + Math.random() * 20),
+        alpha: 0,
+      };
+    }
+    if (this.visitor) {
+      const v = this.visitor;
+      v.x += v.vx * dt;
+      v.alpha = Math.min(1, v.alpha + dt * 0.8);
+      if (v.x < -140 || v.x > this.w + 140) this.visitor = null;
+      else this.drawVisitor(v);
+    }
+
+    // High-altitude gusts: faint wind streaks while speed modulates.
+    const gust = core.gustFactor() - 1;
+    if (gust > 0.02 && !this.reduceMotion) {
+      ctx.strokeStyle = `rgba(255,255,255,${0.05 + gust * 0.5})`;
+      ctx.lineWidth = 1;
+      for (const [yy, len] of [[0.22, 0.16], [0.4, 0.22], [0.63, 0.14]] as const) {
+        const ph = (this.time * 0.25 + yy) % 1;
+        const x0 = this.w * (ph * 1.4 - 0.2);
+        ctx.beginPath();
+        ctx.moveTo(x0, this.h * yy);
+        ctx.lineTo(x0 + this.w * len, this.h * yy);
+        ctx.stroke();
+      }
+    }
     // Horizon glow anchored behind the tower base; hue follows the zone.
     const hy = this.sy(0);
     const glow = ctx.createRadialGradient(this.w / 2, hy, 0, this.w / 2, hy, this.h * 0.5);
@@ -550,6 +610,70 @@ export class Renderer {
     return c;
   }
 
+  /** Background silhouette visitor: blimp, satellite, island, or comet. */
+  private drawVisitor(v: { type: number; x: number; y: number; vx: number; alpha: number }): void {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.globalAlpha = v.alpha;
+    ctx.fillStyle = 'rgba(14,19,33,0.75)';
+    if (v.type === 0) {
+      // Blimp.
+      ctx.beginPath();
+      ctx.ellipse(v.x, v.y, 34, 12, 0, 0, TWO_PI);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(v.x - 32, v.y);
+      ctx.lineTo(v.x - 46, v.y - 8);
+      ctx.lineTo(v.x - 46, v.y + 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillRect(v.x - 8, v.y + 10, 16, 5);
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(v.x, v.y - 3, 26, 5, 0, Math.PI, TWO_PI);
+      ctx.stroke();
+    } else if (v.type === 1) {
+      // Satellite with solar panels.
+      ctx.fillRect(v.x - 7, v.y - 5, 14, 10);
+      ctx.fillRect(v.x - 30, v.y - 3, 20, 6);
+      ctx.fillRect(v.x + 10, v.y - 3, 20, 6);
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(v.x, v.y - 8, 5, Math.PI * 0.15, Math.PI * 0.85, true);
+      ctx.stroke();
+    } else if (v.type === 2) {
+      // Floating island.
+      ctx.beginPath();
+      ctx.ellipse(v.x, v.y, 30, 9, 0, 0, TWO_PI);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(v.x - 26, v.y + 3);
+      ctx.lineTo(v.x, v.y + 26);
+      ctx.lineTo(v.x + 26, v.y + 3);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      // Comet: bright head with a tail against travel direction.
+      const t = v.vx > 0 ? -1 : 1;
+      const grad = ctx.createLinearGradient(v.x, v.y, v.x + t * 60, v.y - 6);
+      grad.addColorStop(0, 'rgba(220,235,255,0.5)');
+      grad.addColorStop(1, 'rgba(220,235,255,0)');
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(v.x, v.y);
+      ctx.lineTo(v.x + t * 60, v.y - 6);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(235,245,255,0.75)';
+      ctx.beginPath();
+      ctx.arc(v.x, v.y, 4, 0, TWO_PI);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   private drawPedestal(): void {
     const ctx = this.ctx;
     const wPx = WORLD.baseWidth * 1.5 * this.scale;
@@ -565,7 +689,7 @@ export class Renderer {
     ctx.fillRect(x, yTop, wPx, 2);
   }
 
-  private drawBlockFace(xPx: number, yPx: number, wPx: number, hPx: number, hue: number, glow: boolean): void {
+  private drawBlockFace(xPx: number, yPx: number, wPx: number, hPx: number, hue: number, glow: boolean, level = -1): void {
     const ctx = this.ctx;
     const r = Math.min(5, hPx * 0.22);
     const g = ctx.createLinearGradient(0, yPx, 0, yPx + hPx);
@@ -600,6 +724,48 @@ export class Renderer {
     // Crisp lit top edge.
     ctx.fillStyle = 'rgba(255,255,255,0.45)';
     ctx.fillRect(xPx, yPx + 0.5, wPx, 1.5);
+    // Floor theme: window row per zone, beacon in space, glint on gold.
+    if (level >= 0 && hPx >= 9) {
+      const zi = zoneAtAlt(level);
+      const faceTop = yPx + faceH;
+      const rowH = Math.max(2, (hPx - faceH) * 0.42);
+      const rowY = faceTop + (hPx - faceH) * 0.3;
+      const count = Math.max(2, Math.floor(wPx / 15));
+      const gap = wPx / count;
+      const ww = Math.max(1.5, gap * 0.5);
+      for (let i = 0; i < count; i++) {
+        const wx = xPx + i * gap + (gap - ww) / 2;
+        const r = hash01(level, i);
+        let fill: string;
+        if (zi <= 1) fill = r < 0.3 ? `rgba(255,186,120,${zi === 0 ? 0.4 : 0.5})` : 'rgba(18,28,46,0.35)';
+        else if (zi === 2) fill = r < 0.55 ? `rgba(255,214,140,${0.45 + 0.35 * r})` : 'rgba(8,12,24,0.5)';
+        else fill = `rgba(150,225,255,${0.22 + 0.2 * r})`;
+        ctx.fillStyle = fill;
+        ctx.beginPath();
+        ctx.roundRect(wx, rowY, ww, rowH, 1);
+        ctx.fill();
+      }
+      if (zi === 3 && level % 10 === 9) {
+        ctx.fillStyle = `rgba(255,90,90,${0.35 + 0.65 * Math.abs(Math.sin(this.time * 2.6))})`;
+        ctx.beginPath();
+        ctx.arc(xPx + wPx - Math.max(3, wPx * 0.08), yPx + faceH * 0.5, Math.max(1.5, hPx * 0.09), 0, TWO_PI);
+        ctx.fill();
+      }
+      if (level > 0 && level % WORLD.goldEvery === 0) {
+        const gA = 0.5 + 0.5 * Math.sin(this.time * 3.2);
+        ctx.strokeStyle = `rgba(255,244,200,${0.55 + 0.35 * gA})`;
+        ctx.lineWidth = 1.2;
+        const gx = xPx + wPx * 0.78;
+        const gy = yPx + faceH * 0.5;
+        const gr = Math.max(2.5, hPx * 0.22);
+        ctx.beginPath();
+        ctx.moveTo(gx - gr, gy);
+        ctx.lineTo(gx + gr, gy);
+        ctx.moveTo(gx, gy - gr);
+        ctx.lineTo(gx, gy + gr);
+        ctx.stroke();
+      }
+    }
     // Left edge highlight, opaque.
     ctx.fillStyle = 'rgba(255,255,255,0.25)';
     ctx.fillRect(xPx + 0.5, yPx + faceH, 1.5, hPx - faceH);
@@ -626,7 +792,7 @@ export class Renderer {
         hB = hPx * (1 - 0.22 * k);
         wPx = b.width * this.scale * (1 + 0.14 * k);
       }
-      this.drawBlockFace(this.sx(b.x) + dx - wPx / 2, yPx + (hPx - hB), wPx, hB, b.hue, false);
+      this.drawBlockFace(this.sx(b.x) + dx - wPx / 2, yPx + (hPx - hB), wPx, hB, b.hue, false, b.level);
       // Contact shadow cast by the block above onto the overlap zone.
       const next = core.tower[b.level + 1];
       if (next) {
@@ -685,7 +851,7 @@ export class Renderer {
       if (this.reduceMotion) hue = 40;
       else ctx.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(this.time * 26));
     }
-    this.drawBlockFace(this.sx(m.x) + dx - wPx / 2, yPx, wPx, hPx, hue, true);
+    this.drawBlockFace(this.sx(m.x) + dx - wPx / 2, yPx, wPx, hPx, hue, true, level);
     ctx.restore();
   }
 

@@ -1,5 +1,5 @@
 import './style.css';
-import { GameCore } from './game/core';
+import { GameCore, WORLD } from './game/core';
 import { Renderer } from './game/renderer';
 import { Sfx } from './game/audio';
 import { safeLocalStore, loadBest, saveBest, loadMuted, saveMuted, loadMotion, saveMotion, loadHaptics, saveHaptics } from './game/storage';
@@ -77,6 +77,7 @@ function buzz(pattern: number | number[]): void {
 
 function startGame(): void {
   core.start();
+  renderer.resetRun();
   newRecord = false;
   setScreen(null);
   updateHud();
@@ -98,10 +99,33 @@ function endGame(): void {
     statBlocksEl.textContent = String(core.placed);
     statPerfectEl.textContent = core.placed > 0 ? `${Math.round((core.perfects / core.placed) * 100)}%` : '0%';
     statComboEl.textContent = String(core.bestCombo);
+    drawTowerCard();
     setScreen(screenOver);
     overScreenAt = performance.now();
     if (newRecord) sfx.record();
   }, 550);
+}
+
+/** Draws the run's tower as a silhouette card on the game-over panel. */
+function drawTowerCard(): void {
+  const cv = $('tower-card') as HTMLCanvasElement;
+  const ctx = cv.getContext('2d');
+  if (!ctx) return;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const totalH = (core.tower.length + 1) * WORLD.blockHeight;
+  const s = Math.min((cv.height - 20) / totalH, (cv.width - 40) / WORLD.baseWidth, 2.4);
+  const cx = cv.width / 2;
+  const bottom = cv.height - 8;
+  ctx.fillStyle = 'rgba(15,20,34,0.85)';
+  ctx.fillRect(cx - WORLD.baseWidth * s * 0.62, bottom - 4, WORLD.baseWidth * s * 1.24, 4);
+  for (const b of core.tower) {
+    const w = Math.max(2, b.width * s);
+    const h = Math.max(1.5, WORLD.blockHeight * s);
+    ctx.fillStyle = `hsl(${b.hue} 65% 55%)`;
+    ctx.beginPath();
+    ctx.roundRect(cx + b.x * s - w / 2, bottom - 4 - (b.level + 1) * h, w, h, Math.min(2, h * 0.3));
+    ctx.fill();
+  }
 }
 
 function handlePlace(): void {

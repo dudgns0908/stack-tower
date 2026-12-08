@@ -370,6 +370,15 @@ kbd {
   font-size: 15px;
 }
 
+#tower-card {
+  width: min(240px, 100%);
+  height: auto;
+  display: block;
+  margin: 4px auto 10px;
+  border-radius: 10px;
+  background: rgba(8, 12, 24, 0.25);
+}
+
 #record-badge {
   padding: 6px 16px;
   border-radius: 999px;

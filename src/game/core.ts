@@ -28,6 +28,14 @@ export const WORLD = {
   fakeoutFrom: 25,
   /** Every N-th level from fakeoutFrom on arms a fake-out. */
   fakeoutEvery: 3,
+  /** Level from which high-altitude gusts modulate mover speed. */
+  gustFrom: 40,
+  /** Amplitude of the gust speed modulation (fraction of base speed). */
+  gustAmp: 0.22,
+  /** Every N-th level spawns a golden bonus block. */
+  goldEvery: 15,
+  /** Bonus points for a Perfect on a golden block. */
+  goldBonus: 5,
 } as const;
 
 export interface Block {
@@ -118,6 +126,8 @@ export class GameCore {
   perfects = 0;
   /** Forgiveness charges earned by combo streaks; spent on a miss instead of game over. */
   shields = 0;
+  /** Run clock in seconds; drives the high-altitude gust phase. */
+  private clock = 0;
 
   constructor() {
     this.reset();
@@ -134,6 +144,7 @@ export class GameCore {
     this.placed = 0;
     this.perfects = 0;
     this.shields = 0;
+    this.clock = 0;
   }
 
   start(): void {
@@ -172,6 +183,7 @@ export class GameCore {
 
   update(dt: number): void {
     if (this.status === 'paused') return;
+    this.clock += dt;
 
     for (const d of this.debris) {
       d.vy -= WORLD.gravity * dt;
@@ -190,7 +202,7 @@ export class GameCore {
     m.blip = Math.max(0, m.blip - dt);
     const limit = WORLD.width / 2 - m.width / 2;
     const prev = m.x;
-    m.x += m.dir * m.speed * dt;
+    m.x += m.dir * m.speed * this.gustFactor() * dt;
     if (m.fake !== null && prev !== m.x && (prev - m.fake) * (m.x - m.fake) <= 0) {
       // Fake-out: reverse once at the armed point, then carry on to the edge.
       m.dir = m.dir === 1 ? -1 : 1;
@@ -206,6 +218,13 @@ export class GameCore {
     }
   }
 
+  /** Current gust speed multiplier (1.0 below the gust altitude). */
+  gustFactor(): number {
+    return this.placed >= WORLD.gustFrom
+      ? 1 + WORLD.gustAmp * Math.sin(this.clock * 1.1 + this.placed * 0.7)
+      : 1;
+  }
+
   /**
    * Drop the current mover. Returns what happened, or null when not playable.
    * Scoring: normal +1 (combo reset); Perfect +2 + min(combo-1, 3) bonus.
@@ -218,7 +237,8 @@ export class GameCore {
     const top = this.top;
     const level = this.tower.length;
     const y = level * WORLD.blockHeight;
-    const hue = hueFor(level);
+    const gold = level % WORLD.goldEvery === 0;
+    const hue = gold ? 45 : hueFor(level);
     const delta = m.x - top.x;
     this.mover = null;
 
@@ -230,7 +250,7 @@ export class GameCore {
       this.bestCombo = Math.max(this.bestCombo, this.combo);
       this.perfects += 1;
       if (this.combo % WORLD.shieldEvery === 0) this.shields = Math.min(this.shields + 1, WORLD.maxShields);
-      const gained = perfectPoints(this.combo);
+      const gained = perfectPoints(this.combo) + (gold ? WORLD.goldBonus : 0);
       this.score += gained;
       this.placed += 1;
       this.spawnMover();
