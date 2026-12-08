@@ -87,6 +87,7 @@ export class Renderer {
   private meteor: { x: number; y: number; vx: number; vy: number; life: number } | null = null;
   private meteorIn = 6;
   private zone = 0;
+  private skyProg = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -324,9 +325,12 @@ export class Renderer {
 
   private drawBackground(core: GameCore, dt: number): void {
     const ctx = this.ctx;
-    // Sky state is an exact function of how many blocks are placed: no time
-    // easing, so an idle screen never drifts and a restart resets it at once.
-    const lvl = core.placed;
+    // The sky glides toward the placed count right after a placement (~1s),
+    // then holds exactly: smooth per block, perfectly still while idle, and
+    // the resting value is still an exact measure of how far the tower reached.
+    const skyDiff = core.placed - this.skyProg;
+    this.skyProg = Math.abs(skyDiff) < 0.01 ? core.placed : this.skyProg + skyDiff * Math.min(1, dt * 2.5);
+    const lvl = this.skyProg;
 
     // Zone palettes lerp between anchors: dusk -> night -> high -> space.
     let z = 0;
