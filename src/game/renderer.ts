@@ -47,9 +47,9 @@ function mulberry32(seed: number): () => number {
 /** Sky zones by tower height; palettes lerp between anchors for a smooth climb. */
 const ZONES = [
   { at: 0, top: [74, 144, 217], mid: [122, 184, 232], bot: [184, 220, 242], glowHue: 45 },
-  { at: 16, top: [10, 18, 38], mid: [22, 50, 74], bot: [39, 75, 99], glowHue: 25 },
-  { at: 34, top: [4, 7, 15], mid: [10, 21, 38], bot: [20, 38, 60], glowHue: 225 },
-  { at: 58, top: [0, 0, 4], mid: [3, 6, 18], bot: [6, 10, 26], glowHue: 210 },
+  { at: 24, top: [10, 18, 38], mid: [22, 50, 74], bot: [39, 75, 99], glowHue: 25 },
+  { at: 48, top: [4, 7, 15], mid: [10, 21, 38], bot: [20, 38, 60], glowHue: 225 },
+  { at: 72, top: [0, 0, 4], mid: [3, 6, 18], bot: [6, 10, 26], glowHue: 210 },
 ];
 
 const ZONE_NAMES = ['낮', '황혼', '밤하늘', '우주'];
@@ -87,7 +87,6 @@ export class Renderer {
   private meteor: { x: number; y: number; vx: number; vy: number; life: number } | null = null;
   private meteorIn = 6;
   private zone = 0;
-  private skyProg = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -325,10 +324,9 @@ export class Renderer {
 
   private drawBackground(core: GameCore, dt: number): void {
     const ctx = this.ctx;
-    // Sky drifts toward the tower's altitude slowly: per-placement steps stay
-    // invisible; you only notice "somehow the stars are out" later.
-    this.skyProg += (core.placed - this.skyProg) * Math.min(1, dt * 0.2);
-    const lvl = this.skyProg;
+    // Sky state is an exact function of how many blocks are placed: no time
+    // easing, so an idle screen never drifts and a restart resets it at once.
+    const lvl = core.placed;
 
     // Zone palettes lerp between anchors: dusk -> night -> high -> space.
     let z = 0;
@@ -406,7 +404,7 @@ export class Renderer {
           alt: 16 + rnd() * 300,
           s: 0.7 + rnd() * 1.3,
           p: 0.3 + rnd() * 0.35,
-          sp: 3 + rnd() * 9,
+          sp: 0.6 + rnd() * 1.4,
           a: 0.05 + rnd() * 0.07,
         }));
       }
