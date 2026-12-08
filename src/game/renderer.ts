@@ -87,6 +87,7 @@ export class Renderer {
   private meteor: { x: number; y: number; vx: number; vy: number; life: number } | null = null;
   private meteorIn = 6;
   private zone = 0;
+  private skyProg = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -324,7 +325,10 @@ export class Renderer {
 
   private drawBackground(core: GameCore, dt: number): void {
     const ctx = this.ctx;
-    const lvl = core.placed;
+    // Sky drifts toward the tower's altitude slowly: per-placement steps stay
+    // invisible; you only notice "somehow the stars are out" later.
+    this.skyProg += (core.placed - this.skyProg) * Math.min(1, dt * 0.2);
+    const lvl = this.skyProg;
 
     // Zone palettes lerp between anchors: dusk -> night -> high -> space.
     let z = 0;
@@ -534,8 +538,8 @@ export class Renderer {
     const ctx = this.ctx;
     const r = Math.min(5, hPx * 0.22);
     const g = ctx.createLinearGradient(0, yPx, 0, yPx + hPx);
-    g.addColorStop(0, `hsl(${hue} 72% 66%)`);
-    g.addColorStop(1, `hsl(${hue} 64% 47%)`);
+    g.addColorStop(0, `hsl(${hue} 62% 62%)`);
+    g.addColorStop(1, `hsl(${hue} 56% 44%)`);
     if (glow) {
       ctx.save();
       ctx.shadowColor = `hsla(${hue} 90% 70% / 0.9)`;
@@ -547,36 +551,35 @@ export class Renderer {
     ctx.fill();
     if (glow) ctx.restore();
 
-    // Diagonal sheen for a glassy finish.
-    const sheen = ctx.createLinearGradient(xPx, yPx, xPx + wPx * 0.7, yPx + hPx);
-    sheen.addColorStop(0, 'rgba(255,255,255,0.16)');
-    sheen.addColorStop(0.45, 'rgba(255,255,255,0.03)');
-    sheen.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = sheen;
+    // Slab finish: solid extruded right face, lit top lid, crisp opaque edges.
+    const faceH = Math.max(2, hPx * 0.24);
+    const fw = Math.min(7, wPx * 0.09);
+    ctx.save();
     ctx.beginPath();
     ctx.roundRect(xPx, yPx, wPx, hPx, r);
-    ctx.fill();
-    // Lit top face: a crisp brighter band reads as a 3D top surface.
-    // (No horizontal alpha fade: faded edges read as transparency against the sky.)
-    const faceH = Math.max(2, hPx * 0.22);
+    ctx.clip();
+    // Extruded side (solid, darker): reads as thickness, never as transparency.
+    ctx.fillStyle = `hsl(${hue} 50% 33%)`;
+    ctx.fillRect(xPx + wPx - fw, yPx + faceH, fw, hPx - faceH);
+    // Lit top lid.
     const face = ctx.createLinearGradient(0, yPx, 0, yPx + faceH);
-    face.addColorStop(0, `hsl(${hue} 76% 74%)`);
-    face.addColorStop(1, `hsl(${hue} 72% 62%)`);
+    face.addColorStop(0, `hsl(${hue} 68% 74%)`);
+    face.addColorStop(1, `hsl(${hue} 62% 60%)`);
     ctx.fillStyle = face;
-    ctx.beginPath();
-    ctx.roundRect(xPx, yPx, wPx, faceH, [r, r, 0, 0]);
-    ctx.fill();
-    // Seam where the top face meets the front.
-    ctx.fillStyle = 'rgba(0,0,0,0.16)';
-    ctx.fillRect(xPx + 1, yPx + faceH, Math.max(2, wPx - 2), 1);
+    ctx.fillRect(xPx, yPx, wPx, faceH);
+    // Seam where lid meets front and side.
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.fillRect(xPx, yPx + faceH, wPx, 1);
     // Crisp lit top edge.
-    ctx.fillStyle = 'rgba(255,255,255,0.4)';
-    ctx.fillRect(xPx + r * 0.6, yPx + 0.75, Math.max(2, wPx - r * 1.2), 1.5);
-    // Bottom shade.
-    ctx.fillStyle = 'rgba(0,0,0,0.18)';
-    ctx.beginPath();
-    ctx.roundRect(xPx + 1.5, yPx + hPx - Math.max(2, hPx * 0.2), Math.max(2, wPx - 3), Math.max(1.5, hPx * 0.18), r * 0.7);
-    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.fillRect(xPx, yPx + 0.5, wPx, 1.5);
+    // Left edge highlight, opaque.
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    ctx.fillRect(xPx + 0.5, yPx + faceH, 1.5, hPx - faceH);
+    // Grounding shade at the bottom.
+    ctx.fillStyle = 'rgba(0,0,0,0.14)';
+    ctx.fillRect(xPx, yPx + hPx - Math.max(2, hPx * 0.16), wPx, Math.max(2, hPx * 0.16));
+    ctx.restore();
   }
 
   private drawTower(core: GameCore): void {
