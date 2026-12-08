@@ -756,7 +756,7 @@ export class Renderer {
     this.artBp = bp;
   }
 
-  private drawBlockFace(xPx: number, yPx: number, wPx: number, hPx: number, hue: number, glow: boolean, level = -1, worldX = 0, worldW = 0): void {
+  private drawBlockFace(xPx: number, yPx: number, wPx: number, hPx: number, hue: number, glow: boolean, level = -1, worldW = 0): void {
     const ctx = this.ctx;
     const r = Math.min(5, hPx * 0.22);
     const g = ctx.createLinearGradient(0, yPx, 0, yPx + hPx);
@@ -799,7 +799,8 @@ export class Renderer {
       const sh = WORLD.blockHeight * P;
       const sy0 = (bp.height * WORLD.blockHeight + head - (level + 1) * WORLD.blockHeight) * P;
       const sw = worldW * P;
-      const sx0 = Math.max(0, Math.min(this.towerArt.width - sw, (worldX - worldW / 2 + 60) * P));
+      // Block-local center crop: the face never slides as the block moves.
+      const sx0 = Math.max(0, Math.min(this.towerArt.width - sw, (60 - worldW / 2) * P));
       ctx.drawImage(this.towerArt, sx0, sy0, sw, sh, xPx, yPx, wPx, hPx);
       // Hue wash keeps the ramp identity over the monochrome mural.
       ctx.fillStyle = `hsla(${hue} 70% 62% / 0.3)`;
@@ -841,7 +842,7 @@ export class Renderer {
         hB = hPx * (1 - 0.22 * k);
         wPx = b.width * this.scale * (1 + 0.14 * k);
       }
-      this.drawBlockFace(this.sx(b.x) + dx - wPx / 2, yPx + (hPx - hB), wPx, hB, b.hue, false, b.level, b.x, b.width);
+      this.drawBlockFace(this.sx(b.x) + dx - wPx / 2, yPx + (hPx - hB), wPx, hB, b.hue, false, b.level, b.width);
       // Contact shadow cast by the block above onto the overlap zone.
       const next = core.tower[b.level + 1];
       if (next) {
@@ -900,7 +901,7 @@ export class Renderer {
       if (this.reduceMotion) hue = 40;
       else ctx.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(this.time * 26));
     }
-    this.drawBlockFace(this.sx(m.x) + dx - wPx / 2, yPx, wPx, hPx, hue, true, level, m.x, m.width);
+    this.drawBlockFace(this.sx(m.x) + dx - wPx / 2, yPx, wPx, hPx, hue, true, level, m.width);
     ctx.restore();
   }
 
