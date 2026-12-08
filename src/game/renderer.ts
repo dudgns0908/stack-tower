@@ -169,8 +169,8 @@ export class Renderer {
       y: ev.y + WORLD.blockHeight / 2,
       vx: 0,
       vy: 0,
-      life: 0.42,
-      maxLife: 0.42,
+      life: 0.34,
+      maxLife: 0.34,
       size: 0,
       w: ev.width / 2,
       hue: ev.hue,
@@ -202,8 +202,8 @@ export class Renderer {
       y: ev.y + WORLD.blockHeight / 2,
       vx: 0,
       vy: 0,
-      life: 0.42,
-      maxLife: 0.42,
+      life: 0.34,
+      maxLife: 0.34,
       size: 0,
       w: ev.width / 2,
       hue: ev.hue,
@@ -240,8 +240,8 @@ export class Renderer {
       y: ev.y + WORLD.blockHeight / 2,
       vx: 0,
       vy: 0,
-      life: 0.5,
-      maxLife: 0.5,
+      life: 0.4,
+      maxLife: 0.4,
       size: 0,
       w: ev.width / 2,
       hue: 45,
@@ -1048,7 +1048,7 @@ export class Renderer {
         const prog = 1 - t;
         const hw = (p.w ?? 8) * this.scale;
         const hh = WORLD.blockHeight * 0.5 * this.scale;
-        const grow = (1 - (1 - prog) * (1 - prog)) * 10 * this.scale;
+        const grow = (1 - (1 - prog) * (1 - prog)) * 22 * this.scale;
         ctx.globalAlpha = t * t * 0.35;
         ctx.fillStyle = `hsl(${p.hue} 90% 70%)`;
         ctx.beginPath();

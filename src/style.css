@@ -445,6 +445,8 @@ kbd {
   display: flex;
   align-items: center;
   gap: 8px;
+  width: max-content;
+  max-width: 94vw;
   padding: 8px 12px;
   border-radius: 14px;
   background: rgba(10, 14, 28, 0.82);
@@ -456,8 +458,14 @@ kbd {
   font: 700 13px system-ui, sans-serif;
   color: #fff;
   margin-right: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 #over-bar button {
+  flex: 0 0 auto;
+  white-space: nowrap;
   border-radius: 999px;
   padding: 7px 16px;
   font-size: 12.5px;
