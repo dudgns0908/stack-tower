@@ -52,7 +52,7 @@ function setScreen(el: HTMLElement | null): void {
   for (const s of [screenStart, screenPause, screenOver]) s.classList.toggle('hidden', s !== el);
   hudEl.classList.toggle('hidden', el !== null);
   hudButtons.classList.toggle('dimmed', el === screenStart);
-  overBar.classList.toggle('hidden', el !== null);
+  overBar.classList.add('hidden');
 }
 
 function updateHud(): void {
