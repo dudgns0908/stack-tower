@@ -2,7 +2,7 @@ import './style.css';
 import { GameCore, WORLD } from './game/core';
 import { Renderer } from './game/renderer';
 import { Sfx } from './game/audio';
-import { safeLocalStore, loadBest, saveBest, loadMuted, saveMuted, loadMotion, saveMotion, loadHaptics, saveHaptics, loadPopups, savePopups } from './game/storage';
+import { safeLocalStore, loadBest, saveBest, loadMuted, saveMuted, loadMotion, loadHaptics, loadPopups, savePopups } from './game/storage';
 
 const store = safeLocalStore();
 const core = new GameCore();
@@ -29,11 +29,7 @@ const hudButtons = $('hud-buttons');
 const btnMute = $('btn-mute');
 const btnPause = $('btn-pause');
 const hudEl = $('hud');
-const btnSettings = $('btn-settings');
-const settingsPanel = $('settings');
-const setMotion = $('set-motion') as HTMLInputElement;
-const setHaptics = $('set-haptics') as HTMLInputElement;
-const setPopups = $('set-popups') as HTMLInputElement;
+const btnPop = $('btn-pop');
 const overBar = $('over-bar');
 const barText = $('bar-text');
 const shieldsEl = $('shields');
@@ -209,6 +205,12 @@ function toggleMute(): void {
   if (!sfx.muted) sfx.click();
 }
 
+function syncPopups(): void {
+  renderer.showPopups = popupsOn;
+  btnPop.classList.toggle('dimmed', !popupsOn);
+  btnPop.setAttribute('aria-label', popupsOn ? '점수 팝업 끄기' : '점수 팝업 켜기');
+}
+
 /** Composite the live canvas with run stats and share it (Web Share, else download). */
 function shareShot(): void {
   const out = document.createElement('canvas');
@@ -270,7 +272,6 @@ function toast(msg: string): void {
 
 canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault();
-  settingsPanel.classList.add('hidden');
   handleAction();
 });
 
@@ -302,35 +303,15 @@ $('btn-retry').addEventListener('click', () => {
   sfx.click();
   startGame();
 });
-$('btn-home').addEventListener('click', () => {
-  sfx.click();
-  core.reset();
-  updateHud();
-  startBestEl.textContent = String(best);
-  setScreen(screenStart);
-});
 
 $('btn-share').addEventListener('click', shareShot);
 btnPause.addEventListener('click', togglePause);
 btnMute.addEventListener('click', toggleMute);
-btnSettings.addEventListener('click', () => {
-  sfx.click();
-  settingsPanel.classList.toggle('hidden');
-});
-setMotion.addEventListener('change', () => {
-  reduceMotion = setMotion.checked;
-  saveMotion(store, reduceMotion);
-  renderer.setReduceMotion(reduceMotion);
-});
-setHaptics.addEventListener('change', () => {
-  haptics = setHaptics.checked;
-  saveHaptics(store, haptics);
-  if (haptics) buzz(10);
-});
-setPopups.addEventListener('change', () => {
-  popupsOn = setPopups.checked;
+btnPop.addEventListener('click', () => {
+  popupsOn = !popupsOn;
   savePopups(store, popupsOn);
-  renderer.showPopups = popupsOn;
+  syncPopups();
+  sfx.click();
 });
 
 $('btn-close-over').addEventListener('click', () => {
@@ -347,10 +328,6 @@ $('btn-over-open').addEventListener('click', () => {
   overModalShown = true;
   overScreenAt = performance.now();
 });
-$('btn-over-retry').addEventListener('click', () => {
-  sfx.click();
-  startGame();
-});
 $('btn-over-share').addEventListener('click', shareShot);
 
 document.addEventListener('visibilitychange', () => {
@@ -365,9 +342,7 @@ btnMute.textContent = sfx.muted ? '🔇' : '🔊';
 startBestEl.textContent = String(best);
 bestEl.textContent = `BEST ${best}`;
 setScreen(screenStart);
-setMotion.checked = reduceMotion;
-setHaptics.checked = haptics;
-setPopups.checked = popupsOn;
+syncPopups();
 
 let last = performance.now();
 function frame(now: number): void {

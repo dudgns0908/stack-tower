@@ -12,7 +12,7 @@ interface Particle {
   maxLife: number;
   size: number;
   hue: number;
-  kind: 'spark' | 'ring' | 'dust';
+  kind: 'spark' | 'ring' | 'dust' | 'face';
   w?: number;
 }
 
@@ -157,15 +157,15 @@ export class Renderer {
     this.spawnSparks(ev.x + ev.width / 2, ev.y + WORLD.blockHeight / 2, ev.hue, 5 + Math.round(6 * ck), 110 + 70 * ck);
     this.particles.push({
       x: ev.x,
-      y: ev.y + WORLD.blockHeight,
+      y: ev.y + WORLD.blockHeight / 2,
       vx: 0,
       vy: 0,
-      life: 0.35,
-      maxLife: 0.35,
-      size: 5 + 5 * ck,
+      life: 0.42,
+      maxLife: 0.42,
+      size: 0,
       w: ev.width / 2,
       hue: ev.hue,
-      kind: 'ring',
+      kind: 'face',
     });
     // Near-miss (kept slice under 40% of the previous width): drama, no penalty.
     if (ev.width / (ev.width + Math.abs(ev.delta)) < 0.4) {
@@ -193,12 +193,12 @@ export class Renderer {
       y: ev.y + WORLD.blockHeight / 2,
       vx: 0,
       vy: 0,
-      life: 0.55,
-      maxLife: 0.55,
-      size: 9 + 7 * ck,
+      life: 0.42,
+      maxLife: 0.42,
+      size: 0,
       w: ev.width / 2,
       hue: ev.hue,
-      kind: 'ring',
+      kind: 'face',
     });
     this.spawnSparks(ev.x - ev.width / 2, ev.y + WORLD.blockHeight / 2, ev.hue, 8 + Math.round(7 * ck), 170 + 80 * ck);
     this.spawnSparks(ev.x + ev.width / 2, ev.y + WORLD.blockHeight / 2, ev.hue, 8 + Math.round(7 * ck), 170 + 80 * ck);
@@ -211,7 +211,7 @@ export class Renderer {
       life: 1.1,
       maxLife: 1.1,
       color: `hsl(${ev.hue} 90% 72%)`,
-      size: 17,
+      size: 20,
     });
     this.flash = 0.09 + 0.05 * Math.min(1, ev.combo / 12);
   }
@@ -233,10 +233,10 @@ export class Renderer {
       vy: 0,
       life: 0.5,
       maxLife: 0.5,
-      size: 10,
+      size: 0,
       w: ev.width / 2,
       hue: 45,
-      kind: 'ring',
+      kind: 'face',
     });
     this.pushPopup({
       x: ev.x,
@@ -1035,6 +1035,22 @@ export class Renderer {
         ctx.beginPath();
         ctx.arc(xPx, yPx, p.size * this.scale * 0.22, 0, TWO_PI);
         ctx.fill();
+      } else if (p.kind === 'face') {
+        const prog = 1 - t;
+        const hw = (p.w ?? 8) * this.scale;
+        const hh = WORLD.blockHeight * 0.5 * this.scale;
+        const grow = prog * 2 * this.scale;
+        ctx.globalAlpha = t * 0.3;
+        ctx.fillStyle = `hsl(${p.hue} 90% 70%)`;
+        ctx.beginPath();
+        ctx.roundRect(xPx - hw, yPx - hh, hw * 2, hh * 2, 4);
+        ctx.fill();
+        ctx.globalAlpha = t * 0.9;
+        ctx.strokeStyle = `hsl(${p.hue} 95% 75%)`;
+        ctx.lineWidth = 2.5 * t + 0.5;
+        ctx.beginPath();
+        ctx.roundRect(xPx - hw - grow, yPx - hh - grow, (hw + grow) * 2, (hh + grow) * 2, 4);
+        ctx.stroke();
       } else {
         // Expanding ring.
         const prog = 1 - t;

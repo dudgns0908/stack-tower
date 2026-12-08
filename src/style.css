@@ -163,63 +163,8 @@ body {
   background: rgba(255, 255, 255, 0.16);
 }
 
-
-#hud-tools {
-  position: absolute;
-  top: calc(max(14px, env(safe-area-inset-top)) + 52px);
-  right: 16px;
-  pointer-events: auto;
-  z-index: 11;
-}
-
-#hud-tools button {
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.07);
-  backdrop-filter: blur(8px);
-  color: var(--text);
-  font-size: 18px;
-  line-height: 1;
-  cursor: pointer;
-  transition: transform 0.12s, background 0.2s;
-}
-
-#hud-tools button:active {
-  transform: scale(0.9);
-  background: rgba(255, 255, 255, 0.16);
-}
-
-#settings {
-  position: absolute;
-  top: calc(max(14px, env(safe-area-inset-top)) + 100px);
-  right: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px 16px;
-  border-radius: 14px;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  backdrop-filter: blur(10px);
-  z-index: 12;
-  pointer-events: auto;
-}
-
-.setting-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.setting-row input {
-  accent-color: var(--accent);
-  width: 15px;
-  height: 15px;
+#hud-buttons button.dimmed {
+  opacity: 0.35;
 }
 
 #shields {
@@ -513,12 +458,16 @@ kbd {
   margin-right: 4px;
 }
 #over-bar button {
-  font: 700 12px system-ui, sans-serif;
-  color: #dfe6ff;
+  border-radius: 999px;
+  padding: 7px 16px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 10px;
-  padding: 7px 12px;
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+  transition: transform 0.12s, background 0.2s;
 }
 #over-bar button:active {
   transform: scale(0.96);
