@@ -130,14 +130,16 @@ describe('perfect judgment', () => {
     expect(perfectTolerance(WORLD.baseWidth)).toBe(WORLD.perfectEps);
   });
 
-  it('perfect regrows a sliced block, capped at base width', () => {
+  it('perfect regrows toward the blueprint, capped at target and base width', () => {
     const core = new GameCore();
     core.start();
     placeAt(core, 20); // slice → width 80
     placeAt(core, core.top.x); // perfect → 83
     expect(core.top.width).toBeCloseTo(80 + WORLD.perfectRegrow, 6);
     for (let i = 0; i < 10; i++) placeAt(core, core.top.x);
-    expect(core.top.width).toBe(WORLD.baseWidth);
+    // Regrow stops once the blueprint target is reached; perfects never trim.
+    expect(core.top.width).toBe(80 + 6 * WORLD.perfectRegrow);
+    expect(core.top.width).toBeLessThanOrEqual(WORLD.baseWidth);
   });
 });
 

@@ -108,6 +108,34 @@ export function hueFor(level: number): number {
   return lo + (hi - lo) * (pos / HUE_SWEEP);
 }
 
+/** Target silhouette of one run: the picture the blocks assemble into. */
+export interface Blueprint {
+  name: string;
+  height: number;
+  /** Target width per level, monotonically non-increasing. */
+  widths: number[];
+}
+
+function bp(name: string, widths: number[]): Blueprint {
+  return { name, height: widths.length, widths };
+}
+
+function profile(steps: [number, number][]): number[] {
+  const out: number[] = [];
+  for (const [w, n] of steps) for (let i = 0; i < n; i++) out.push(w);
+  return out;
+}
+
+/** Three finished-tower pictures; consecutive runs cycle through them. */
+export const BLUEPRINTS: Blueprint[] = [
+  bp('아르데코', profile([[100, 8], [84, 6], [70, 6], [58, 6], [46, 6], [36, 4], [28, 4], [20, 4], [12, 4], [8, 6]])),
+  bp('스파이어', Array.from({ length: 48 }, (_, i) => Math.max(8, Math.round(100 * Math.pow(1 - i / 52, 1.25))))),
+  bp('오벨리스크', profile([[100, 4], [64, 4], [52, 6], [44, 6], [36, 6], [30, 6], [24, 6], [18, 6], [12, 4]])),
+];
+
+/** Placed widths within this distance of the blueprint count as a match. */
+export const BLUEPRINT_EPS = 2.5;
+
 export class GameCore {
   tower: Block[] = [];
   mover: Mover | null = null;
@@ -124,6 +152,11 @@ export class GameCore {
   shields = 0;
   /** Run clock in seconds; drives the high-altitude gust phase. */
   private clock = 0;
+  /** The finished-tower picture this run assembles. */
+  blueprint: Blueprint = BLUEPRINTS[0];
+  /** Floors whose placed width matched the blueprint. */
+  matched = 0;
+  private runs = 0;
 
   constructor() {
     this.reset();
@@ -141,10 +174,13 @@ export class GameCore {
     this.perfects = 0;
     this.shields = 0;
     this.clock = 0;
+    this.matched = 0;
   }
 
   start(): void {
     this.reset();
+    this.blueprint = BLUEPRINTS[this.runs % BLUEPRINTS.length];
+    this.runs += 1;
     this.status = 'playing';
     this.spawnMover();
   }
@@ -161,6 +197,11 @@ export class GameCore {
   /** World Y of the top surface of the highest block. */
   get towerTopY(): number {
     return this.tower.length * WORLD.blockHeight;
+  }
+
+  /** Blueprint target width for `level` (clamped past the crown). */
+  targetWidth(level: number): number {
+    return this.blueprint.widths[Math.min(level, this.blueprint.widths.length - 1)];
   }
 
   private spawnMover(): void {
@@ -239,12 +280,13 @@ export class GameCore {
 
     // Perfect: snap onto the block below and regain a sliver of width.
     if (Math.abs(delta) <= perfectTolerance(top.width)) {
-      const width = Math.min(m.width + WORLD.perfectRegrow, WORLD.baseWidth);
+      const width = m.width + Math.min(WORLD.perfectRegrow, WORLD.baseWidth - m.width, Math.max(0, this.targetWidth(level) - m.width));
       this.tower.push({ x: top.x, width, level, hue });
       this.combo += 1;
       this.bestCombo = Math.max(this.bestCombo, this.combo);
       this.perfects += 1;
       if (this.combo % WORLD.shieldEvery === 0) this.shields = Math.min(this.shields + 1, WORLD.maxShields);
+      if (Math.abs(width - this.targetWidth(level)) <= BLUEPRINT_EPS) this.matched += 1;
       const gained = perfectPoints(this.combo);
       this.score += gained;
       this.placed += 1;
@@ -265,6 +307,7 @@ export class GameCore {
       if (this.shields > 0) {
         this.shields -= 1;
         this.tower.push({ x: top.x, width: m.width, level, hue });
+        if (Math.abs(m.width - this.targetWidth(level)) <= BLUEPRINT_EPS) this.matched += 1;
         this.combo = 0;
         const gained = 1;
         this.score += gained;
@@ -290,6 +333,7 @@ export class GameCore {
 
     // Partial overlap: keep the intersection, the rest becomes debris.
     this.tower.push({ x: (oLeft + oRight) / 2, width: overlap, level, hue });
+    if (Math.abs(overlap - this.targetWidth(level)) <= BLUEPRINT_EPS) this.matched += 1;
     if (delta > 0) {
       this.debris.push({
         x: (oRight + mRight) / 2,

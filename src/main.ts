@@ -118,6 +118,16 @@ function drawTowerCard(): void {
   const bottom = cv.height - 8;
   ctx.fillStyle = 'rgba(15,20,34,0.85)';
   ctx.fillRect(cx - WORLD.baseWidth * s * 0.62, bottom - 4, WORLD.baseWidth * s * 1.24, 4);
+  // Blueprint outline: the picture the blocks were meant to assemble.
+  ctx.strokeStyle = 'rgba(170,200,255,0.35)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([3, 3]);
+  for (let lv = 0; lv < core.blueprint.height; lv++) {
+    const w = core.blueprint.widths[Math.min(lv, core.blueprint.widths.length - 1)] * s;
+    const h = Math.max(1.5, WORLD.blockHeight * s);
+    ctx.strokeRect(cx - w / 2, bottom - 4 - (lv + 1) * h, w, h);
+  }
+  ctx.setLineDash([]);
   for (const b of core.tower) {
     const w = Math.max(2, b.width * s);
     const h = Math.max(1.5, WORLD.blockHeight * s);
@@ -126,6 +136,7 @@ function drawTowerCard(): void {
     ctx.roundRect(cx + b.x * s - w / 2, bottom - 4 - (b.level + 1) * h, w, h, Math.min(2, h * 0.3));
     ctx.fill();
   }
+  $('card-caption').textContent = `${core.blueprint.name} · ${core.matched}/${core.blueprint.height}단 일치`;
 }
 
 function handlePlace(): void {

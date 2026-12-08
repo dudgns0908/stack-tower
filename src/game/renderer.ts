@@ -362,6 +362,7 @@ export class Renderer {
     }
 
     this.drawPedestal();
+    this.drawBlueprint(core);
     this.drawTower(core);
     if (core.mover && core.status !== 'over') this.drawMover(core);
     this.drawDebris(core);
@@ -803,6 +804,14 @@ export class Renderer {
         wPx = b.width * this.scale * (1 + 0.14 * k);
       }
       this.drawBlockFace(this.sx(b.x) + dx - wPx / 2, yPx + (hPx - hB), wPx, hB, b.hue, false, b.level);
+      // Setback cornice where the blueprint steps inward.
+      const bpw = core.blueprint.widths;
+      if (b.level > 0 && bpw[Math.min(b.level, bpw.length - 1)] < bpw[b.level - 1]) {
+        ctx.fillStyle = `hsl(${b.hue} 70% 72%)`;
+        ctx.fillRect(this.sx(b.x) + dx - wPx / 2 - 3, yPx + (hPx - hB) - 2, wPx + 6, 3);
+        ctx.fillStyle = 'rgba(0,0,0,0.25)';
+        ctx.fillRect(this.sx(b.x) + dx - wPx / 2 - 3, yPx + (hPx - hB) + 1, wPx + 6, 1);
+      }
       // Contact shadow cast by the block above onto the overlap zone.
       const next = core.tower[b.level + 1];
       if (next) {
@@ -817,6 +826,29 @@ export class Renderer {
         }
       }
     }
+  }
+
+  /** Ghost outline of the remaining blueprint: the picture yet to assemble. */
+  private drawBlueprint(core: GameCore): void {
+    if (core.status === 'ready') return;
+    const ctx = this.ctx;
+    const bp = core.blueprint;
+    const hPx = WORLD.blockHeight * this.scale;
+    const last = Math.min(bp.height, core.tower.length + 60);
+    ctx.save();
+    const zi = zoneAtAlt(core.tower.length);
+    ctx.strokeStyle = zi <= 1 ? 'rgba(28,48,88,0.3)' : 'rgba(170,200,255,0.16)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    for (let lv = core.tower.length; lv < last; lv++) {
+      const topY = (lv + 1) * WORLD.blockHeight;
+      const yPx = this.sy(topY);
+      if (yPx < -hPx) break;
+      const w = bp.widths[Math.min(lv, bp.widths.length - 1)] * this.scale;
+      ctx.strokeRect(this.sx(0) + this.leanK * topY - w / 2, yPx, w, hPx);
+    }
+    ctx.setLineDash([]);
+    ctx.restore();
   }
 
   private drawMover(core: GameCore): void {
