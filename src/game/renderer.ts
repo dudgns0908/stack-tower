@@ -125,6 +125,19 @@ export class Renderer {
     this.spawnDust(ev.x + ev.width / 2, ev.y, ev.hue, 2);
     this.swayImpulse(ev.delta);
     this.spawnSparks(ev.x, ev.y + WORLD.blockHeight / 2, ev.hue, 6, 90);
+    // Near-miss (kept slice under 40% of the previous width): drama, no penalty.
+    if (ev.width / (ev.width + Math.abs(ev.delta)) < 0.4) {
+      this.spawnSparks(ev.x, ev.y + WORLD.blockHeight / 2, 45, 8, 160);
+      this.pushPopup({
+        x: ev.x,
+        y: ev.y + WORLD.blockHeight * 1.8,
+        text: '아슬아슬!',
+        life: 1.1,
+        maxLife: 1.1,
+        color: '#ffd479',
+        size: 12,
+      });
+    }
     this.pushPopup({
       x: ev.x,
       y: ev.y + WORLD.blockHeight,
@@ -302,6 +315,22 @@ export class Renderer {
     this.leanK = this.swayA * 0.035 * this.scale;
 
     this.drawBackground(core, dt);
+    // Combo >= 5: warm embers lift off the mover — visible streak heat.
+    if (!this.reduceMotion && core.combo >= 5 && core.status === 'playing' && core.mover) {
+      if (Math.random() < dt * 8) {
+        this.particles.push({
+          x: core.mover.x,
+          y: core.towerTopY + WORLD.blockHeight,
+          vx: (Math.random() - 0.5) * 24,
+          vy: 70 + Math.random() * 40,
+          life: 0.7,
+          maxLife: 0.7,
+          size: 1.6,
+          hue: 45,
+          kind: 'spark',
+        });
+      }
+    }
 
     ctx.save();
     if (this.shake > 0.2 && !this.reduceMotion) {
@@ -553,16 +582,12 @@ export class Renderer {
     ctx.fill();
     if (glow) ctx.restore();
 
-    // Slab finish: solid extruded right face, lit top lid, crisp opaque edges.
+    // Slab finish: lit top lid, seam, and crisp opaque edges.
     const faceH = Math.max(2, hPx * 0.24);
-    const fw = Math.min(7, wPx * 0.09);
     ctx.save();
     ctx.beginPath();
     ctx.roundRect(xPx, yPx, wPx, hPx, r);
     ctx.clip();
-    // Extruded side (solid, darker): reads as thickness, never as transparency.
-    ctx.fillStyle = `hsl(${hue} 50% 33%)`;
-    ctx.fillRect(xPx + wPx - fw, yPx + faceH, fw, hPx - faceH);
     // Lit top lid.
     const face = ctx.createLinearGradient(0, yPx, 0, yPx + faceH);
     face.addColorStop(0, `hsl(${hue} 68% 74%)`);
@@ -643,6 +668,17 @@ export class Renderer {
       ctx.restore();
     }
     let hue = hueFor(level);
+    // Motion ghosts trailing the sweep: speed reads without clutter.
+    if (!this.reduceMotion) {
+      for (const [off, a] of [[16, 0.1], [32, 0.05]] as const) {
+        ctx.globalAlpha = a;
+        ctx.fillStyle = `hsl(${hue} 70% 60%)`;
+        ctx.beginPath();
+        ctx.roundRect(this.sx(m.x - m.dir * off) + dx - wPx / 2, yPx, wPx, hPx, Math.min(5, hPx * 0.22));
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
     ctx.save();
     if (m.blip > 0) {
       // Fake-out warning: blink, or a steady amber tint when motion is reduced.
