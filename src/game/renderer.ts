@@ -52,8 +52,6 @@ const ZONES = [
   { at: 58, top: [0, 0, 4], mid: [3, 6, 18], bot: [6, 10, 26], glowHue: 210 },
 ];
 
-const ZONE_NAMES = ['낮', '황혼', '밤하늘', '우주'];
-
 /** Floors between background landmark visits. */
 const LANDMARK_STEP = 25;
 
@@ -92,6 +90,7 @@ export class Renderer {
   private flash = 0;
   private particles: Particle[] = [];
   private popups: Popup[] = [];
+  showPopups = true;
   private time = 0;
   private landAnim = new Map<number, number>();
   private swayA = 0;
@@ -147,12 +146,24 @@ export class Renderer {
 
   // ---- effects triggered by game events ----
 
-  onPlace(ev: Extract<PlaceEvent, { type: 'normal' }>): void {
+  onPlace(ev: Extract<PlaceEvent, { type: 'normal' }>, combo = 0): void {
     this.landAnim.set(ev.level, 0);
-    this.spawnDust(ev.x - ev.width / 2, ev.y, ev.hue, 2);
-    this.spawnDust(ev.x + ev.width / 2, ev.y, ev.hue, 2);
+    const ck = Math.min(1, combo / 12);
+    this.spawnDust(ev.x - ev.width / 2, ev.y, ev.hue, 4 + Math.round(3 * ck));
+    this.spawnDust(ev.x + ev.width / 2, ev.y, ev.hue, 4 + Math.round(3 * ck));
     this.swayImpulse(ev.delta);
-    this.spawnSparks(ev.x, ev.y + WORLD.blockHeight / 2, ev.hue, 6, 90);
+    this.spawnSparks(ev.x, ev.y + WORLD.blockHeight / 2, ev.hue, 10 + Math.round(12 * ck), 110 + 70 * ck);
+    this.particles.push({
+      x: ev.x,
+      y: ev.y + WORLD.blockHeight,
+      vx: 0,
+      vy: 0,
+      life: 0.35,
+      maxLife: 0.35,
+      size: 5 + 5 * ck,
+      hue: ev.hue,
+      kind: 'ring',
+    });
     // Near-miss (kept slice under 40% of the previous width): drama, no penalty.
     if (ev.width / (ev.width + Math.abs(ev.delta)) < 0.4) {
       this.spawnSparks(ev.x, ev.y + WORLD.blockHeight / 2, 45, 8, 160);
@@ -166,36 +177,28 @@ export class Renderer {
         size: 12,
       });
     }
-    this.pushPopup({
-      x: ev.x,
-      y: ev.y + WORLD.blockHeight * 2.5,
-      text: `+${ev.gained}`,
-      life: 0.9,
-      maxLife: 0.9,
-      color: 'rgba(255,255,255,0.92)',
-      size: 15,
-    });
   }
 
   onPerfect(ev: Extract<PlaceEvent, { type: 'perfect' }>): void {
     this.landAnim.set(ev.level, 0);
-    this.spawnDust(ev.x - ev.width / 2, ev.y, ev.hue, 3);
-    this.spawnDust(ev.x + ev.width / 2, ev.y, ev.hue, 3);
+    const ck = Math.min(1, ev.combo / 12);
+    this.spawnDust(ev.x - ev.width / 2, ev.y, ev.hue, 5 + Math.round(3 * ck));
+    this.spawnDust(ev.x + ev.width / 2, ev.y, ev.hue, 5 + Math.round(3 * ck));
     this.swayImpulse(ev.delta);
     this.particles.push({
       x: ev.x,
       y: ev.y + WORLD.blockHeight / 2,
       vx: 0,
       vy: 0,
-      life: 0.45,
-      maxLife: 0.45,
-      size: 6,
+      life: 0.55,
+      maxLife: 0.55,
+      size: 9 + 7 * ck,
       hue: ev.hue,
       kind: 'ring',
     });
-    this.spawnSparks(ev.x, ev.y + WORLD.blockHeight / 2, ev.hue, 10, 150);
-    this.spawnSparks(ev.x, ev.y + WORLD.blockHeight / 2, 45, 5, 190);
-    const label = ev.combo > 1 ? `PERFECT ×${ev.combo}  +${ev.gained}` : `PERFECT  +${ev.gained}`;
+    this.spawnSparks(ev.x, ev.y + WORLD.blockHeight / 2, ev.hue, 16 + Math.round(14 * ck), 170 + 80 * ck);
+    this.spawnSparks(ev.x, ev.y + WORLD.blockHeight / 2, 45, 8 + Math.round(10 * ck), 210 + 90 * ck);
+    const label = ev.combo > 1 ? `PERFECT ×${ev.combo}` : 'PERFECT';
     this.pushPopup({
       x: ev.x,
       y: ev.y + WORLD.blockHeight * 2.5,
@@ -205,19 +208,19 @@ export class Renderer {
       color: `hsl(${ev.hue} 90% 72%)`,
       size: 17,
     });
-    this.flash = 0.09;
+    this.flash = 0.09 + 0.05 * Math.min(1, ev.combo / 12);
   }
 
   onMiss(ev: Extract<PlaceEvent, { type: 'miss' }>): void {
-    this.shake = 4.5;
-    this.spawnSparks(ev.x, ev.y + WORLD.blockHeight / 2, ev.hue, 9, 130);
+    this.shake = 5.5;
+    this.spawnSparks(ev.x, ev.y + WORLD.blockHeight / 2, ev.hue, 14, 150);
   }
 
   /** Shield absorbed a miss: the block snaps back instead of falling. */
   onShield(ev: Extract<PlaceEvent, { type: 'shield' }>): void {
     this.landAnim.set(ev.level, 0);
-    this.spawnDust(ev.x - ev.width / 2, ev.y, 45, 3);
-    this.spawnDust(ev.x + ev.width / 2, ev.y, 45, 3);
+    this.spawnDust(ev.x - ev.width / 2, ev.y, 45, 5);
+    this.spawnDust(ev.x + ev.width / 2, ev.y, 45, 5);
     this.particles.push({
       x: ev.x,
       y: ev.y + WORLD.blockHeight / 2,
@@ -225,14 +228,14 @@ export class Renderer {
       vy: 0,
       life: 0.5,
       maxLife: 0.5,
-      size: 7,
+      size: 10,
       hue: 45,
       kind: 'ring',
     });
     this.pushPopup({
       x: ev.x,
       y: ev.y + WORLD.blockHeight * 2.5,
-      text: `SHIELD SAVE  +${ev.gained}`,
+      text: 'SHIELD SAVE',
       life: 1.1,
       maxLife: 1.1,
       color: 'hsl(45 95% 70%)',
@@ -390,11 +393,12 @@ export class Renderer {
     }
 
     this.drawPedestal(core.placed);
+    // Particles sit behind the tower so effects never mask a block face.
+    this.updateAndDrawParticles(dt);
     if (this.artBp !== core.blueprint) this.buildTowerArt(core.blueprint);
     this.drawTower(core);
     if (core.mover && core.status !== 'over') this.drawMover(core);
     this.drawDebris(core);
-    this.updateAndDrawParticles(dt);
     this.updateAndDrawPopups(dt);
 
     ctx.restore();
@@ -434,7 +438,6 @@ export class Renderer {
     const zi = z + (t >= 1 ? 1 : 0);
     if (zi > this.zone) {
       this.bgPulse = 1;
-      this.pushPopup({ x: core.top.x, y: core.towerTopY + 26, text: `— ${ZONE_NAMES[zi]} —`, life: 1.6, maxLife: 1.6, color: '#aebcff', size: 13 });
     }
     this.zone = zi;
 
@@ -1042,6 +1045,10 @@ export class Renderer {
   }
 
   private updateAndDrawPopups(dt: number): void {
+    if (!this.showPopups) {
+      this.popups.length = 0;
+      return;
+    }
     const ctx = this.ctx;
     for (const p of this.popups) {
       p.life -= dt;

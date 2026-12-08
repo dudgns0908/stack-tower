@@ -2,7 +2,7 @@ import './style.css';
 import { GameCore, WORLD } from './game/core';
 import { Renderer } from './game/renderer';
 import { Sfx } from './game/audio';
-import { safeLocalStore, loadBest, saveBest, loadMuted, saveMuted, loadMotion, saveMotion, loadHaptics, saveHaptics } from './game/storage';
+import { safeLocalStore, loadBest, saveBest, loadMuted, saveMuted, loadMotion, saveMotion, loadHaptics, saveHaptics, loadPopups, savePopups } from './game/storage';
 
 const store = safeLocalStore();
 const core = new GameCore();
@@ -18,6 +18,8 @@ const reduceMotionDefault = window.matchMedia('(prefers-reduced-motion: reduce)'
 let reduceMotion = loadMotion(store, reduceMotionDefault);
 let haptics = loadHaptics(store, true);
 renderer.setReduceMotion(reduceMotion);
+let popupsOn = loadPopups(store);
+renderer.showPopups = popupsOn;
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const scoreEl = $('score');
@@ -31,6 +33,7 @@ const btnSettings = $('btn-settings');
 const settingsPanel = $('settings');
 const setMotion = $('set-motion') as HTMLInputElement;
 const setHaptics = $('set-haptics') as HTMLInputElement;
+const setPopups = $('set-popups') as HTMLInputElement;
 const shieldsEl = $('shields');
 const statBlocksEl = $('stat-blocks');
 const statPerfectEl = $('stat-perfect');
@@ -94,6 +97,7 @@ function endGame(): void {
     newRecord = true;
   }
   updateHud();
+  hudEl.classList.add('hidden');
   overModalShown = false;
   renderer.startOverCinematic(core, () => {
     finalScoreEl.textContent = String(core.score);
@@ -161,7 +165,7 @@ function handlePlace(): void {
     sfx.perfect(ev.combo);
     buzz(12);
   } else {
-    renderer.onPlace(ev);
+    renderer.onPlace(ev, core.combo);
     sfx.place(ev.level);
   }
   if (core.placed > 0 && core.placed % 25 === 0) {
@@ -212,6 +216,63 @@ function toggleMute(): void {
   if (!sfx.muted) sfx.click();
 }
 
+/** Composite the live canvas with run stats and share it (Web Share, else download). */
+function shareShot(): void {
+  const out = document.createElement('canvas');
+  out.width = canvas.width;
+  out.height = canvas.height;
+  const g = out.getContext('2d');
+  if (!g) return;
+  g.drawImage(canvas, 0, 0);
+  const s = Math.max(1, out.width / 900);
+  const bandH = Math.round(out.height * 0.24);
+  const grad = g.createLinearGradient(0, out.height - bandH, 0, out.height);
+  grad.addColorStop(0, 'rgba(5,8,18,0)');
+  grad.addColorStop(0.55, 'rgba(5,8,18,0.72)');
+  grad.addColorStop(1, 'rgba(5,8,18,0.92)');
+  g.fillStyle = grad;
+  g.fillRect(0, out.height - bandH, out.width, bandH);
+  g.textAlign = 'center';
+  g.fillStyle = 'rgba(255,255,255,0.65)';
+  g.font = `700 ${Math.round(20 * s)}px system-ui, sans-serif`;
+  g.fillText('STACK TOWER', out.width / 2, out.height - bandH + 26 * s);
+  g.fillStyle = '#ffffff';
+  g.font = `800 ${Math.round(46 * s)}px system-ui, sans-serif`;
+  g.fillText(`${core.placed}층`, out.width / 2, out.height - 62 * s);
+  g.fillStyle = 'rgba(255,255,255,0.85)';
+  g.font = `600 ${Math.round(24 * s)}px system-ui, sans-serif`;
+  g.fillText(`SCORE ${core.score} · BEST ${best}`, out.width / 2, out.height - 26 * s);
+  out.toBlob((blob) => {
+    if (!blob) return;
+    const file = new File([blob], `stack-tower-${core.placed}f.png`, { type: 'image/png' });
+    const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+    if (nav.canShare && nav.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: 'STACK TOWER', text: `${core.placed}층 쌓음` }).catch(() => {});
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = file.name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      toast('이미지 저장됨');
+    }
+  }, 'image/png');
+}
+
+let toastEl: HTMLDivElement | null = null;
+function toast(msg: string): void {
+  if (!toastEl) {
+    toastEl = document.createElement('div');
+    toastEl.style.cssText = 'position:fixed;left:50%;bottom:8%;transform:translateX(-50%);background:rgba(10,14,28,0.9);color:#fff;padding:8px 14px;border-radius:10px;font:600 13px system-ui;z-index:50;transition:opacity .3s;';
+    document.body.appendChild(toastEl);
+  }
+  toastEl.textContent = msg;
+  toastEl.style.opacity = '1';
+  setTimeout(() => {
+    if (toastEl) toastEl.style.opacity = '0';
+  }, 1600);
+}
+
 // ---- input ----
 
 canvas.addEventListener('pointerdown', (e) => {
@@ -255,6 +316,8 @@ $('btn-home').addEventListener('click', () => {
   startBestEl.textContent = String(best);
   setScreen(screenStart);
 });
+
+$('btn-share').addEventListener('click', shareShot);
 btnPause.addEventListener('click', togglePause);
 btnMute.addEventListener('click', toggleMute);
 btnSettings.addEventListener('click', () => {
@@ -271,6 +334,11 @@ setHaptics.addEventListener('change', () => {
   saveHaptics(store, haptics);
   if (haptics) buzz(10);
 });
+setPopups.addEventListener('change', () => {
+  popupsOn = setPopups.checked;
+  savePopups(store, popupsOn);
+  renderer.showPopups = popupsOn;
+});
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && core.status === 'playing') togglePause();
@@ -286,6 +354,7 @@ bestEl.textContent = `BEST ${best}`;
 setScreen(screenStart);
 setMotion.checked = reduceMotion;
 setHaptics.checked = haptics;
+setPopups.checked = popupsOn;
 
 let last = performance.now();
 function frame(now: number): void {
