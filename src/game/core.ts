@@ -32,10 +32,6 @@ export const WORLD = {
   gustFrom: 40,
   /** Amplitude of the gust speed modulation (fraction of base speed). */
   gustAmp: 0.22,
-  /** Every N-th level spawns a golden bonus block. */
-  goldEvery: 15,
-  /** Bonus points for a Perfect on a golden block. */
-  goldBonus: 5,
 } as const;
 
 export interface Block {
@@ -237,8 +233,7 @@ export class GameCore {
     const top = this.top;
     const level = this.tower.length;
     const y = level * WORLD.blockHeight;
-    const gold = level % WORLD.goldEvery === 0;
-    const hue = gold ? 45 : hueFor(level);
+    const hue = hueFor(level);
     const delta = m.x - top.x;
     this.mover = null;
 
@@ -250,7 +245,7 @@ export class GameCore {
       this.bestCombo = Math.max(this.bestCombo, this.combo);
       this.perfects += 1;
       if (this.combo % WORLD.shieldEvery === 0) this.shields = Math.min(this.shields + 1, WORLD.maxShields);
-      const gained = perfectPoints(this.combo) + (gold ? WORLD.goldBonus : 0);
+      const gained = perfectPoints(this.combo);
       this.score += gained;
       this.placed += 1;
       this.spawnMover();

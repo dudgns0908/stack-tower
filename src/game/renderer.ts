@@ -191,8 +191,7 @@ export class Renderer {
     });
     this.spawnSparks(ev.x, ev.y + WORLD.blockHeight / 2, ev.hue, 10, 150);
     this.spawnSparks(ev.x, ev.y + WORLD.blockHeight / 2, 45, 5, 190);
-    const goldLabel = ev.level % WORLD.goldEvery === 0 ? 'GOLDEN ' : '';
-    const label = goldLabel + (ev.combo > 1 ? `PERFECT ×${ev.combo}  +${ev.gained}` : `PERFECT  +${ev.gained}`);
+    const label = ev.combo > 1 ? `PERFECT ×${ev.combo}  +${ev.gained}` : `PERFECT  +${ev.gained}`;
     this.pushPopup({
       x: ev.x,
       y: ev.y + WORLD.blockHeight + 4,
@@ -724,46 +723,57 @@ export class Renderer {
     // Crisp lit top edge.
     ctx.fillStyle = 'rgba(255,255,255,0.45)';
     ctx.fillRect(xPx, yPx + 0.5, wPx, 1.5);
-    // Floor theme: window row per zone, beacon in space, glint on gold.
+    // Floor theme: ribbon-window curtain wall, palette per zone.
     if (level >= 0 && hPx >= 9) {
       const zi = zoneAtAlt(level);
-      const faceTop = yPx + faceH;
-      const rowH = Math.max(2, (hPx - faceH) * 0.42);
-      const rowY = faceTop + (hPx - faceH) * 0.3;
-      const count = Math.max(2, Math.floor(wPx / 15));
-      const gap = wPx / count;
-      const ww = Math.max(1.5, gap * 0.5);
-      for (let i = 0; i < count; i++) {
-        const wx = xPx + i * gap + (gap - ww) / 2;
-        const r = hash01(level, i);
-        let fill: string;
-        if (zi <= 1) fill = r < 0.3 ? `rgba(255,186,120,${zi === 0 ? 0.4 : 0.5})` : 'rgba(18,28,46,0.35)';
-        else if (zi === 2) fill = r < 0.55 ? `rgba(255,214,140,${0.45 + 0.35 * r})` : 'rgba(8,12,24,0.5)';
-        else fill = `rgba(150,225,255,${0.22 + 0.2 * r})`;
-        ctx.fillStyle = fill;
-        ctx.beginPath();
-        ctx.roundRect(wx, rowY, ww, rowH, 1);
-        ctx.fill();
+      const inset = Math.max(1.5, wPx * 0.07);
+      const bx = xPx + inset;
+      const bw = wPx - inset * 2;
+      const bandH = Math.max(2.5, (hPx - faceH) * 0.52);
+      const by = yPx + faceH + (hPx - faceH) * 0.24;
+      const bg = ctx.createLinearGradient(0, by, 0, by + bandH);
+      if (zi === 0) {
+        bg.addColorStop(0, 'rgba(214,240,255,0.78)');
+        bg.addColorStop(1, 'rgba(64,124,176,0.55)');
+      } else if (zi === 1) {
+        bg.addColorStop(0, 'rgba(255,198,142,0.82)');
+        bg.addColorStop(1, 'rgba(148,82,92,0.5)');
+      } else if (zi === 2) {
+        bg.addColorStop(0, 'rgba(16,22,40,0.9)');
+        bg.addColorStop(1, 'rgba(8,12,26,0.9)');
+      } else {
+        bg.addColorStop(0, 'rgba(10,16,30,0.92)');
+        bg.addColorStop(1, 'rgba(6,10,22,0.92)');
       }
+      ctx.fillStyle = bg;
+      ctx.fillRect(bx, by, bw, bandH);
+      // Panes: lit segments per zone plus thin mullions.
+      const panes = Math.max(3, Math.floor(bw / 12));
+      const pw = bw / panes;
+      for (let i = 0; i < panes; i++) {
+        const px = bx + i * pw;
+        const r = hash01(level, i);
+        if (zi === 2 && r < 0.45) {
+          ctx.fillStyle = `rgba(255,214,150,${0.5 + 0.4 * r})`;
+          ctx.fillRect(px + pw * 0.16, by + bandH * 0.18, pw * 0.68, bandH * 0.64);
+        } else if (zi === 3 && r < 0.3) {
+          ctx.fillStyle = `rgba(170,235,255,${0.3 + 0.3 * r})`;
+          ctx.fillRect(px + pw * 0.16, by + bandH * 0.18, pw * 0.68, bandH * 0.64);
+        } else if (zi <= 1 && r < 0.22) {
+          ctx.fillStyle = 'rgba(255,255,255,0.5)';
+          ctx.fillRect(px + pw * 0.16, by + bandH * 0.18, pw * 0.68, bandH * 0.64);
+        }
+        ctx.fillStyle = 'rgba(10,14,26,0.35)';
+        ctx.fillRect(px + pw - 0.5, by, 1, bandH);
+      }
+      // Spandrel highlight above the band.
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      ctx.fillRect(bx, by - 1, bw, 1);
       if (zi === 3 && level % 10 === 9) {
         ctx.fillStyle = `rgba(255,90,90,${0.35 + 0.65 * Math.abs(Math.sin(this.time * 2.6))})`;
         ctx.beginPath();
         ctx.arc(xPx + wPx - Math.max(3, wPx * 0.08), yPx + faceH * 0.5, Math.max(1.5, hPx * 0.09), 0, TWO_PI);
         ctx.fill();
-      }
-      if (level > 0 && level % WORLD.goldEvery === 0) {
-        const gA = 0.5 + 0.5 * Math.sin(this.time * 3.2);
-        ctx.strokeStyle = `rgba(255,244,200,${0.55 + 0.35 * gA})`;
-        ctx.lineWidth = 1.2;
-        const gx = xPx + wPx * 0.78;
-        const gy = yPx + faceH * 0.5;
-        const gr = Math.max(2.5, hPx * 0.22);
-        ctx.beginPath();
-        ctx.moveTo(gx - gr, gy);
-        ctx.lineTo(gx + gr, gy);
-        ctx.moveTo(gx, gy - gr);
-        ctx.lineTo(gx, gy + gr);
-        ctx.stroke();
       }
     }
     // Left edge highlight, opaque.
