@@ -2,7 +2,7 @@ import './style.css';
 import { GameCore, WORLD } from './game/core';
 import { Renderer } from './game/renderer';
 import { Sfx } from './game/audio';
-import { safeLocalStore, loadBest, saveBest, loadMuted, saveMuted, loadMotion, loadHaptics, loadPopups, savePopups } from './game/storage';
+import { safeLocalStore, loadBest, saveBest, loadMuted, saveMuted, loadMotion, loadHaptics } from './game/storage';
 
 const store = safeLocalStore();
 const core = new GameCore();
@@ -18,8 +18,6 @@ const reduceMotionDefault = window.matchMedia('(prefers-reduced-motion: reduce)'
 let reduceMotion = loadMotion(store, reduceMotionDefault);
 let haptics = loadHaptics(store, true);
 renderer.setReduceMotion(reduceMotion);
-let popupsOn = loadPopups(store);
-renderer.showPopups = popupsOn;
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const scoreEl = $('score');
@@ -29,7 +27,6 @@ const hudButtons = $('hud-buttons');
 const btnMute = $('btn-mute');
 const btnPause = $('btn-pause');
 const hudEl = $('hud');
-const btnPop = $('btn-pop');
 const overBar = $('over-bar');
 const barText = $('bar-text');
 const shieldsEl = $('shields');
@@ -205,12 +202,6 @@ function toggleMute(): void {
   if (!sfx.muted) sfx.click();
 }
 
-function syncPopups(): void {
-  renderer.showPopups = popupsOn;
-  btnPop.classList.toggle('dimmed', !popupsOn);
-  btnPop.setAttribute('aria-label', popupsOn ? '점수 팝업 끄기' : '점수 팝업 켜기');
-}
-
 /** Composite the live canvas with run stats and share it (Web Share, else download). */
 function shareShot(): void {
   const out = document.createElement('canvas');
@@ -307,13 +298,6 @@ $('btn-retry').addEventListener('click', () => {
 $('btn-share').addEventListener('click', shareShot);
 btnPause.addEventListener('click', togglePause);
 btnMute.addEventListener('click', toggleMute);
-btnPop.addEventListener('click', () => {
-  popupsOn = !popupsOn;
-  savePopups(store, popupsOn);
-  syncPopups();
-  sfx.click();
-});
-
 $('btn-close-over').addEventListener('click', () => {
   sfx.click();
   screenOver.classList.add('hidden');
@@ -342,7 +326,6 @@ btnMute.textContent = sfx.muted ? '🔇' : '🔊';
 startBestEl.textContent = String(best);
 bestEl.textContent = `BEST ${best}`;
 setScreen(screenStart);
-syncPopups();
 
 let last = performance.now();
 function frame(now: number): void {

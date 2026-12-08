@@ -4,7 +4,6 @@ const BEST_KEY = 'stack-tower.best';
 const MUTE_KEY = 'stack-tower.muted';
 const MOTION_KEY = 'stack-tower.motion';
 const HAPTICS_KEY = 'stack-tower.haptics';
-const POPUPS_KEY = 'stack-tower.popups';
 
 export interface Store {
   getItem(key: string): string | null;
@@ -89,20 +88,6 @@ export function loadHaptics(store: Store, fallback: boolean): boolean {
 export function saveHaptics(store: Store, on: boolean): void {
   try {
     store.setItem(HAPTICS_KEY, on ? '1' : '0');
-  } catch {
-    /* ignore */
-  }
-}
-
-/** Floating score popups; on by default. */
-export function loadPopups(store: Store): boolean {
-  const raw = store.getItem(POPUPS_KEY);
-  return raw === null ? true : raw === '1';
-}
-
-export function savePopups(store: Store, on: boolean): void {
-  try {
-    store.setItem(POPUPS_KEY, on ? '1' : '0');
   } catch {
     /* ignore */
   }

@@ -17,13 +17,12 @@ interface Particle {
 }
 
 interface Popup {
-  x: number;
-  y: number;
   text: string;
   life: number;
   maxLife: number;
   color: string;
   size: number;
+  lane: number;
 }
 
 interface Star {
@@ -91,7 +90,6 @@ export class Renderer {
   private flash = 0;
   private particles: Particle[] = [];
   private popups: Popup[] = [];
-  showPopups = true;
   private time = 0;
   private landAnim = new Map<number, number>();
   private swayA = 0;
@@ -180,8 +178,6 @@ export class Renderer {
     if (ev.width / (ev.width + Math.abs(ev.delta)) < 0.4) {
       this.spawnSparks(ev.x, ev.y + WORLD.blockHeight / 2, 45, 8, 160);
       this.pushPopup({
-        x: ev.x,
-        y: ev.y + WORLD.blockHeight * 2.8,
         text: '아슬아슬!',
         life: 1.1,
         maxLife: 1.1,
@@ -214,8 +210,6 @@ export class Renderer {
     this.spawnSparks(ev.x, ev.y + WORLD.blockHeight / 2, 45, 8 + Math.round(10 * ck), 210 + 90 * ck);
     const label = ev.combo > 1 ? `PERFECT ×${ev.combo}` : 'PERFECT';
     this.pushPopup({
-      x: ev.x,
-      y: ev.y + WORLD.blockHeight * 2.5,
       text: label,
       life: 1.1,
       maxLife: 1.1,
@@ -248,8 +242,6 @@ export class Renderer {
       kind: 'face',
     });
     this.pushPopup({
-      x: ev.x,
-      y: ev.y + WORLD.blockHeight * 2.5,
       text: 'SHIELD SAVE',
       life: 1.1,
       maxLife: 1.1,
@@ -264,8 +256,6 @@ export class Renderer {
     this.bgPulse = 1;
     this.particles.push({ x, y, vx: 0, vy: 0, life: 0.6, maxLife: 0.6, size: 8, hue: 45, kind: 'ring' });
     this.pushPopup({
-      x,
-      y: y + WORLD.blockHeight + 10,
       text: `HEIGHT ${placed}`,
       life: 1.4,
       maxLife: 1.4,
@@ -321,8 +311,8 @@ export class Renderer {
   }
 
   /** Popup queue with a hard cap so fast combos never stack a wall of text. */
-  private pushPopup(p: Popup): void {
-    this.popups.push(p);
+  private pushPopup(p: Omit<Popup, 'lane'>): void {
+    this.popups.push({ ...p, lane: Math.min(this.popups.length, 3) * 26 });
     if (this.popups.length > 4) this.popups.shift();
   }
 
@@ -1020,7 +1010,7 @@ export class Renderer {
     const ctx = this.ctx;
     for (const p of this.particles) {
       p.life -= dt;
-      if (p.kind !== 'ring') {
+      if (p.kind !== 'ring' && p.kind !== 'face') {
         p.vy -= (p.kind === 'spark' ? 500 : 240) * dt;
         p.x += p.vx * dt;
         p.y += p.vy * dt;
@@ -1076,14 +1066,9 @@ export class Renderer {
   }
 
   private updateAndDrawPopups(dt: number): void {
-    if (!this.showPopups) {
-      this.popups.length = 0;
-      return;
-    }
     const ctx = this.ctx;
     for (const p of this.popups) {
       p.life -= dt;
-      p.y += dt * 26;
     }
     this.popups = this.popups.filter((p) => p.life > 0);
 
@@ -1099,8 +1084,9 @@ export class Renderer {
       ctx.shadowBlur = 10;
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(0,0,0,0.5)';
-      ctx.strokeText(p.text, this.sx(p.x), this.sy(p.y));
-      ctx.fillText(p.text, this.sx(p.x), this.sy(p.y));
+      const yPx = this.h * 0.3 - p.lane - (p.maxLife - p.life) * 30;
+      ctx.strokeText(p.text, this.w / 2, yPx);
+      ctx.fillText(p.text, this.w / 2, yPx);
     }
     ctx.shadowBlur = 0;
     ctx.globalAlpha = 1;
