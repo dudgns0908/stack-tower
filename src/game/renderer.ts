@@ -111,7 +111,7 @@ export class Renderer {
   private meteorIn = 6;
   private zone = 0;
   private skyProg = 0;
-  private event: { type: number; t: number; dir: number; y: number } | null = null;
+  private event: { type: number; t: number; dir: number; yw: number } | null = null;
   private nextVisitor = LANDMARK_STEP;
   private towerArt: HTMLCanvasElement | null = null;
   private artBp: Blueprint | null = null;
@@ -318,13 +318,13 @@ export class Renderer {
   }
 
   /** Milestone dasher: pops from behind the tower, then dashes the foreground. */
-  private drawEvent(ev: { type: number; t: number; dir: number; y: number }, pop: boolean): void {
+  private drawEvent(ev: { type: number; t: number; dir: number; yw: number }, pop: boolean): void {
     if (pop !== ev.t < 0.25) return;
     const ctx = this.ctx;
     const t = ev.t;
     const s = t < 0.25 ? easeOutBack(t / 0.25) * 1.15 : 1;
     const x = this.w / 2 + ev.dir * 26 + (t < 0.25 ? 0 : ev.dir * (t - 0.25) * 430);
-    const y = ev.y + (t >= 0.25 ? Math.sin((t - 0.25) * 9) * 6 : 0);
+    const y = this.sy(ev.yw) - 26 + (t >= 0.25 ? Math.sin((t - 0.25) * 9) * 6 : 0);
     if (x < -160 || x > this.w + 160) return;
     ctx.save();
     ctx.translate(x, y);
@@ -628,7 +628,7 @@ export class Renderer {
         type: Math.floor(n / LANDMARK_STEP) % 4,
         t: 0,
         dir: (n / LANDMARK_STEP) % 2 === 0 ? 1 : -1,
-        y: this.sy(core.towerTopY) - 26,
+        yw: core.towerTopY,
       };
       this.shake = Math.max(this.shake, 3.5);
       this.bgPulse = 0.8;
