@@ -75,6 +75,12 @@ function ss(a: number, b: number, x: number): number {
 
 const TWO_PI = Math.PI * 2;
 
+const easeOutBack = (t: number): number => {
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+};
+
 export class Renderer {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
@@ -91,6 +97,7 @@ export class Renderer {
   private particles: Particle[] = [];
   private popups: Popup[] = [];
   private time = 0;
+  bestFloors = 0;
   private landAnim = new Map<number, number>();
   private swayA = 0;
   private swayV = 0;
@@ -104,7 +111,7 @@ export class Renderer {
   private meteorIn = 6;
   private zone = 0;
   private skyProg = 0;
-  private visitor: { type: number; x: number; y: number; vx: number; alpha: number } | null = null;
+  private event: { type: number; t: number; dir: number; y: number } | null = null;
   private nextVisitor = LANDMARK_STEP;
   private towerArt: HTMLCanvasElement | null = null;
   private artBp: Blueprint | null = null;
@@ -136,7 +143,7 @@ export class Renderer {
 
   /** Clears per-run background state (landmark queue). */
   resetRun(): void {
-    this.visitor = null;
+    this.event = null;
     this.nextVisitor = LANDMARK_STEP;
     this.cine = null;
     this.onCineDone = null;
@@ -310,6 +317,57 @@ export class Renderer {
     if (this.particles.length > 140) this.particles.splice(0, this.particles.length - 140);
   }
 
+  /** Milestone dasher: pops from behind the tower, then dashes the foreground. */
+  private drawEvent(ev: { type: number; t: number; dir: number; y: number }, pop: boolean): void {
+    if (pop !== ev.t < 0.25) return;
+    const ctx = this.ctx;
+    const t = ev.t;
+    const s = t < 0.25 ? easeOutBack(t / 0.25) * 1.15 : 1;
+    const x = this.w / 2 + ev.dir * 26 + (t < 0.25 ? 0 : ev.dir * (t - 0.25) * 430);
+    const y = ev.y + (t >= 0.25 ? Math.sin((t - 0.25) * 9) * 6 : 0);
+    if (x < -160 || x > this.w + 160) return;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(ev.dir * s, s);
+    ctx.shadowColor = 'rgba(255,220,120,0.45)';
+    ctx.shadowBlur = 12;
+    this.drawVisitor({ type: ev.type, x: 0, y: 0, vx: 0, alpha: 1 });
+    ctx.restore();
+    if (t >= 0.25) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 1.5;
+      for (let i = 1; i <= 3; i++) {
+        const tx = x - ev.dir * (30 + i * 24);
+        ctx.beginPath();
+        ctx.moveTo(tx, y - 6 + i * 5);
+        ctx.lineTo(tx - ev.dir * 18, y - 6 + i * 5);
+        ctx.stroke();
+      }
+    }
+  }
+
+  private drawBestLine(): void {
+    if (this.bestFloors <= 0) return;
+    const y = this.sy(this.bestFloors * WORLD.blockHeight);
+    if (y < -20 || y > this.h + 20) return;
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.38)';
+    ctx.setLineDash([5, 7]);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(this.sx(-120), y);
+    ctx.lineTo(this.sx(120), y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = '700 10px system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`BEST ${this.bestFloors}F`, Math.min(this.sx(124), this.w - 64), y - 9);
+    ctx.restore();
+  }
+
   /** Popup queue with a hard cap so fast combos never stack a wall of text. */
   private pushPopup(p: Omit<Popup, 'lane'>): void {
     this.popups.push({ ...p, lane: Math.min(this.popups.length, 3) * 26 });
@@ -398,10 +456,13 @@ export class Renderer {
     }
 
     this.drawPedestal(core.placed);
+    if (this.event) this.drawEvent(this.event, true);
     if (this.artBp !== core.blueprint) this.buildTowerArt(core.blueprint);
     this.drawTower(core);
+    this.drawBestLine();
     if (core.mover && core.status !== 'over') this.drawMover(core);
     this.drawDebris(core);
+    if (this.event) this.drawEvent(this.event, false);
     this.updateAndDrawParticles(dt);
     this.updateAndDrawPopups(dt);
 
@@ -558,25 +619,24 @@ export class Renderer {
       }
     }
 
-    // Landmark visitor every LANDMARK_STEP floors: a silhouette drifts by.
-    if (!this.visitor && core.placed >= this.nextVisitor) {
+    // Milestone dasher every LANDMARK_STEP floors: pops out from behind the
+    // tower edge, then rockets across the foreground.
+    if (!this.event && core.placed >= this.nextVisitor) {
       this.nextVisitor += LANDMARK_STEP;
-      const type = (Math.floor(this.nextVisitor / LANDMARK_STEP) - 2) % 4;
-      const dirV = type % 2 === 0 ? 1 : -1;
-      this.visitor = {
-        type,
-        x: dirV === 1 ? -90 : this.w + 90,
-        y: this.h * (0.12 + Math.random() * 0.18),
-        vx: dirV * (40 + Math.random() * 20),
-        alpha: 0,
+      const n = this.nextVisitor - LANDMARK_STEP;
+      this.event = {
+        type: Math.floor(n / LANDMARK_STEP) % 4,
+        t: 0,
+        dir: (n / LANDMARK_STEP) % 2 === 0 ? 1 : -1,
+        y: this.sy(core.towerTopY) - 26,
       };
+      this.shake = Math.max(this.shake, 3.5);
+      this.bgPulse = 0.8;
+      this.pushPopup({ text: `${n}F!`, life: 1.2, maxLife: 1.2, color: 'hsl(45 95% 70%)', size: 16 });
     }
-    if (this.visitor) {
-      const v = this.visitor;
-      v.x += v.vx * dt;
-      v.alpha = Math.min(1, v.alpha + dt * 0.8);
-      if (v.x < -140 || v.x > this.w + 140) this.visitor = null;
-      else this.drawVisitor(v);
+    if (this.event) {
+      this.event.t += dt;
+      if (this.event.t > 2.3) this.event = null;
     }
 
     // High-altitude gusts: faint wind streaks while speed modulates.

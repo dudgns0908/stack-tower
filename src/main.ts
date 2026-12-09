@@ -2,7 +2,7 @@ import './style.css';
 import { GameCore, WORLD } from './game/core';
 import { Renderer } from './game/renderer';
 import { Sfx } from './game/audio';
-import { safeLocalStore, loadBest, saveBest, loadMuted, saveMuted, loadMotion, loadHaptics } from './game/storage';
+import { safeLocalStore, loadBest, saveBest, loadMuted, saveMuted, loadMotion, loadHaptics, loadBestFloor, saveBestFloor } from './game/storage';
 
 const store = safeLocalStore();
 const core = new GameCore();
@@ -11,6 +11,7 @@ const renderer = new Renderer(canvas);
 const sfx = new Sfx(loadMuted(store));
 
 let best = loadBest(store);
+let bestFloor = loadBestFloor(store);
 let newRecord = false;
 let overScreenAt = 0;
 let overModalShown = false;
@@ -91,6 +92,11 @@ function endGame(): void {
     best = core.score;
     saveBest(store, best);
     newRecord = true;
+  }
+  if (core.placed > bestFloor) {
+    bestFloor = core.placed;
+    saveBestFloor(store, bestFloor);
+    renderer.bestFloors = bestFloor;
   }
   updateHud();
   hudEl.classList.add('hidden');
@@ -325,6 +331,7 @@ window.addEventListener('resize', () => renderer.resize());
 btnMute.textContent = sfx.muted ? '🔇' : '🔊';
 startBestEl.textContent = String(best);
 bestEl.textContent = `BEST ${best}`;
+renderer.bestFloors = bestFloor;
 setScreen(screenStart);
 
 let last = performance.now();

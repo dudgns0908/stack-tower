@@ -92,3 +92,20 @@ export function saveHaptics(store: Store, on: boolean): void {
     /* ignore */
   }
 }
+
+const BEST_FLOOR_KEY = 'stack-tower.bestFloor';
+
+/** Best run height in floors; 0 when unset. */
+export function loadBestFloor(store: Store): number {
+  const raw = store.getItem(BEST_FLOOR_KEY);
+  const v = raw === null ? 0 : Number(raw);
+  return Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+}
+
+export function saveBestFloor(store: Store, floors: number): void {
+  try {
+    store.setItem(BEST_FLOOR_KEY, String(floors));
+  } catch {
+    /* ignore */
+  }
+}
